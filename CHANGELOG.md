@@ -12,6 +12,7 @@ Second release candidate: `cargo install claudible --version 0.1.0-rc.2`.
 
 - `claudible voices`: lists the voices for the current engine (or `--engine kokoro`), marks the current one; `--all` includes sound-effect and non-English voices.
 - `claudible say-test --voice <name>`: hear a voice without changing the config.
+- `claudible upgrade [--check]`: installs the newest release with `cargo install` and restarts a running menu-bar app; settings, hooks and the Kokoro model are kept. Network use only when run.
 - Global keyboard shortcuts while the menu-bar app runs: stop (⌃⌥S), repeat last reply (⌃⌥R), mute/unmute (⌃⌥M). Configurable with `shortcut_stop`, `shortcut_repeat`, `shortcut_mute` (`off` disables). Shown beside the menu items.
 
 ### Changed
