@@ -139,12 +139,38 @@ No icon in the menu bar? If your menu bar is full, macOS parks overflow status i
   <br><sub>Illustration based on the real menu labels, in the default state. Not a screenshot.</sub>
 </p>
 
-- Mute voice / Unmute voice, Stop current reading, Repeat last reply
-- Voice (the voices for the current engine), Speed (Slow, Normal, Fast, Faster), Engine (System voice, Kokoro voice, or "Download Kokoro voice..." when the model is absent), Read (Final answer, Everything since my prompt, Short summary)
+- Mute voice / Unmute voice, Stop current reading, Repeat last reply (each shows its keyboard shortcut)
+- Voice (the speaking voices for the current engine; sound-effect voices are left out), Speed (Slow, Normal, Fast, Faster), Engine (System voice, Kokoro voice, or "Download Kokoro voice..." when the model is absent), Read (Final answer, Everything since my prompt, Short summary)
 - Speak 'code block skipped' notice, Save transcripts to Markdown
 - Test voice, Start at login, Run doctor..., About claudible, Quit claudible
 
 The menu and `claudible` commands read and write the same files, so a `claudible mute` in a terminal is reflected in the menu.
+
+<a id="voices"></a>
+
+## 🗣️ Voices
+
+```sh
+claudible voices                           # voices for your engine, * marks the current one
+claudible say-test --voice "Daniel"        # hear one without changing anything
+claudible config set voice "Daniel"        # choose it (Kokoro: config set kokoro_voice am_adam)
+```
+
+`claudible voices --engine kokoro` lists Kokoro voices once the model is downloaded. Sound-effect voices (Bells, Bubbles, Zarvox...) and non-English Kokoro voices are hidden; `--all` shows them. More and higher-quality system voices can be added in System Settings > Accessibility > Spoken Content > System voice > Manage Voices.
+
+<a id="keyboard-shortcuts"></a>
+
+## ⌨️ Keyboard shortcuts
+
+While the menu-bar app runs, these work from any app:
+
+| Shortcut | Action | Setting |
+|---|---|---|
+| ⌃⌥S (`ctrl+alt+s`) | Stop the current reading | `shortcut_stop` |
+| ⌃⌥R (`ctrl+alt+r`) | Repeat the last reply | `shortcut_repeat` |
+| ⌃⌥M (`ctrl+alt+m`) | Mute / unmute | `shortcut_mute` |
+
+Change one with `claudible config set shortcut_stop cmd+shift+f5`, or turn it off with `claudible config set shortcut_stop off`. A shortcut is modifiers (`ctrl`, `alt`/`option`, `shift`, `cmd`) plus one key (a letter, digit or F1 to F12), and must include `ctrl`, `alt` or `cmd`. The menu bar picks up changes within a second. If another app already owns a combination, claudible shows a notification and skips it.
 
 <a id="let-your-own-claude-set-it-up"></a>
 
@@ -212,8 +238,8 @@ This will change settings in ~/.config/claudible/config.toml (voice, speed, what
    - summary_sentences: a whole number from 1 to 255 (used by the summary read mode)
    - code_notice: true | false (say a short "code block skipped" cue where code was removed)
    - kokoro_voice: a Kokoro voice name, for example af_heart or am_adam (used by the kokoro engine)
-   To list system voices, run: say -v ?   (this only prints a list; do not speak with it).
-3. Run: claudible say-test after each change and ask me whether it sounds right.
+   To list voices, run: claudible voices   (add --engine kokoro for Kokoro voices).
+3. Run: claudible say-test after each change (or claudible say-test --voice "<name>" to try a voice first) and ask me whether it sounds right.
 4. Finish with claudible config so I can see the final values.
 ```
 
@@ -268,7 +294,8 @@ This will remove claudible's two hooks from ~/.claude/settings.json, plus the lo
 | `claudible speak` | The `Stop` hook. Reads the hook JSON on stdin, speaks the reply in a detached background process, and returns at once. |
 | `claudible stop` | The `UserPromptSubmit` hook. Stops the reading in progress. |
 | `claudible mute` / `unmute` / `toggle` | Change the mute flag. `mute` also stops the current reading. `toggle` prints `muted` or `unmuted`. |
-| `claudible say-test` | Speak a short sample with the current config. |
+| `claudible say-test [--voice <name>]` | Speak a short sample with the current config, or with another voice without changing the config. |
+| `claudible voices [--engine say\|kokoro] [--all]` | List the voices you can choose; `*` marks the current one. |
 | `claudible menubar` | Run the menu-bar app (a long-running process that blocks its terminal; optional for speech). |
 | `claudible config` | Print all settings. |
 | `claudible config get <key>` | Print one setting. |
@@ -298,6 +325,9 @@ Settings live in `~/.config/claudible/config.toml` and are shared by the CLI and
 | `archive_enabled` | `false` | `true`, `false`. Write Markdown transcripts. |
 | `archive_dir` | `~/Documents/claudible/transcripts` | an absolute path (a leading `~/` is expanded); relative paths are rejected |
 | `kokoro_voice` | `af_heart` | a Kokoro voice name, for example `af_heart` or `am_adam` |
+| `shortcut_stop` | `ctrl+alt+s` | a shortcut such as `cmd+shift+f5`, or `off` (see [Keyboard shortcuts](#keyboard-shortcuts)) |
+| `shortcut_repeat` | `ctrl+alt+r` | same |
+| `shortcut_mute` | `ctrl+alt+m` | same |
 
 </details>
 

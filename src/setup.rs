@@ -152,6 +152,7 @@ pub fn run_setup_with(
         cfg.get("engine").unwrap_or_default(),
         if cfg.archive_enabled { "on" } else { "off" }
     ));
+    p.info("Pick a voice: `claudible voices`. Shortcuts while the menu bar runs: stop \u{2303}\u{2325}S, repeat \u{2303}\u{2325}R, mute \u{2303}\u{2325}M (change with `claudible config`).");
     Ok(())
 }
 

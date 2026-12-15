@@ -3,6 +3,7 @@ use super::actions::Action;
 use super::voices::{VoiceCache, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
 use crate::paths::Paths;
+use crate::shortcuts::Shortcuts;
 use crate::{login_item, models, mute};
 
 /// Everything the menu depends on. Compared to avoid needless rebuilds.
@@ -21,6 +22,7 @@ pub struct MenuState {
     pub model_installed: bool,
     pub login_enabled: bool,
     pub last_reply_exists: bool,
+    pub shortcuts: Shortcuts,
 }
 
 impl Default for MenuState {
@@ -37,6 +39,7 @@ impl Default for MenuState {
             model_installed: false,
             login_enabled: false,
             last_reply_exists: false,
+            shortcuts: Shortcuts::default(),
         }
     }
 }
@@ -68,6 +71,11 @@ impl MenuState {
             model_installed,
             login_enabled: login_item::is_enabled(&paths.launch_agents),
             last_reply_exists: crate::speech::last_reply(paths).is_some(),
+            shortcuts: Shortcuts::from_config(
+                &cfg.shortcut_stop,
+                &cfg.shortcut_repeat,
+                &cfg.shortcut_mute,
+            ),
         }
     }
 }
@@ -79,6 +87,8 @@ pub struct Entry {
     /// `Some` renders a check item.
     pub checked: Option<bool>,
     pub action: Action,
+    /// Canonical shortcut text (e.g. `ctrl+alt+s`) shown beside the label.
+    pub shortcut: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -123,6 +133,7 @@ fn entry(label: &str, action: Action) -> Item {
         enabled: true,
         checked: None,
         action,
+        shortcut: None,
     })
 }
 
@@ -132,6 +143,7 @@ fn check(label: &str, checked: bool, action: Action) -> Item {
         enabled: true,
         checked: Some(checked),
         action,
+        shortcut: None,
     })
 }
 
@@ -149,9 +161,16 @@ fn voice_items(s: &MenuState) -> Vec<Item> {
             enabled: false,
             checked: None,
             action: Action::SetVoice(String::new()),
+            shortcut: None,
         })];
     }
-    s.voices
+    let mut voices = s.voices.clone();
+    if let Some(sel) = &s.selected_voice {
+        if !voices.contains(sel) {
+            voices.push(sel.clone());
+        }
+    }
+    voices
         .iter()
         .map(|v| {
             let selected = match (&s.selected_voice, v.as_str()) {
@@ -176,6 +195,7 @@ fn engine_items(s: &MenuState) -> Vec<Item> {
             enabled: s.model_installed,
             checked: Some(s.engine == EngineKind::Kokoro),
             action: Action::SetEngine(EngineKind::Kokoro),
+            shortcut: None,
         }),
     ];
     if !s.model_installed {
@@ -211,21 +231,35 @@ pub fn build(s: &MenuState) -> MenuModel {
         ("Everything since my prompt", ReadMode::Everything),
         ("Short summary", ReadMode::Summary),
     ];
+    let with_shortcut = |item: Item, sc: &Option<String>| match item {
+        Item::Entry(e) => Item::Entry(Entry {
+            shortcut: sc.clone(),
+            ..e
+        }),
+        other => other,
+    };
     let items = vec![
-        entry(
-            if s.muted {
-                "Unmute voice"
-            } else {
-                "Mute voice"
-            },
-            Action::ToggleMute,
+        with_shortcut(
+            entry(
+                if s.muted {
+                    "Unmute voice"
+                } else {
+                    "Mute voice"
+                },
+                Action::ToggleMute,
+            ),
+            &s.shortcuts.mute,
         ),
-        entry("Stop current reading", Action::StopReading),
+        with_shortcut(
+            entry("Stop current reading", Action::StopReading),
+            &s.shortcuts.stop,
+        ),
         Item::Entry(Entry {
             label: "Repeat last reply".to_string(),
             enabled: s.last_reply_exists,
             checked: None,
             action: Action::RepeatLast,
+            shortcut: s.shortcuts.repeat.clone(),
         }),
         Item::Separator,
         submenu("Voice", voice_items(s)),
