@@ -191,7 +191,7 @@ configurable via `claudible config` and the menu.
   arm64 + x86_64 binaries from GitHub Releases (built by `cargo-dist`/CI).
   Later a request to homebrew-core once it has users.
 - License: MIT OR Apache-2.0 (my call).
-- Repo: `~/Coding/claudible`, fully separate from `syseng_automation`.
+- Repo: its own public repository, `github.com/Athreyas/claudible`.
 
 ## 6. Phases
 
