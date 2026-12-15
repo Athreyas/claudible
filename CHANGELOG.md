@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
-## [0.1.0-rc.1] - Unreleased
+## [0.1.0-rc.1] - 2026-12-14
 
 First release candidate. It is published as a pre-release, so it installs only when asked for by version (`cargo install claudible --version 0.1.0-rc.1`).
 
@@ -30,5 +30,5 @@ First release candidate. It is published as a pre-release, so it installs only w
 - Kokoro loads on every reply (hooks run in a short-lived process): about 0.75 to 0.9 s on one Apple Silicon machine (dev/test build, warm file cache). A first run after boot may be slower.
 - No icon in the menu bar? If your menu bar is full, macOS parks overflow status items off-screen (observed on macOS 26.7 with the icon placed far outside the visible display area). Quit or hide other menu-bar items or use a menu-bar manager. Speech and the hooks work without the icon; `claudible mute`, `unmute`, `toggle` and `stop` work from a terminal.
 - Only macOS 26.7 on Apple Silicon has been tested; other versions are unknown.
-- Not yet exercised: the GitHub Actions workflows, the Homebrew formula and tap (which does not exist), installing from crates.io, and signing and notarization.
+- Not yet exercised: the release workflow, the Homebrew formula and tap (which does not exist), installing from crates.io, and signing and notarization. CI (fmt, clippy, tests) runs green on `macos-15`.
 - The minimum Rust version (1.95) comes from dependency declarations and has not been tested on 1.95 itself.
