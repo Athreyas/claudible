@@ -1,7 +1,10 @@
 use claudible::config::{EngineKind, ReadMode, Speed};
 use claudible::menubar::actions::Action;
 use claudible::menubar::model::{build, Item, MenuState};
-use claudible::menubar::voices::{is_english_kokoro, is_novelty, parse_say_voices};
+use claudible::menubar::voices::{
+    is_english_kokoro, is_novelty, kokoro_label, kokoro_split, parse_say_voices, KOKORO_ENGLISH,
+    KOKORO_RECOMMENDED,
+};
 use claudible::shortcuts::Shortcuts;
 
 fn state() -> MenuState {
@@ -207,4 +210,72 @@ fn voice_filters() {
     assert!(!is_novelty("Daniel") && !is_novelty("Samantha (English (US))"));
     assert!(is_english_kokoro("af_heart") && is_english_kokoro("bm_george"));
     assert!(!is_english_kokoro("jf_alpha") && !is_english_kokoro("zf_xiaobei"));
+}
+
+fn labels(items: &[Item]) -> Vec<String> {
+    items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Entry(e) => Some(e.label.clone()),
+            Item::Submenu { label, .. } => Some(format!("{label} >")),
+            Item::Separator => None,
+        })
+        .collect()
+}
+
+#[test]
+fn kokoro_without_model_offers_download_and_previews_voices() {
+    let mut s = state();
+    s.engine = EngineKind::Kokoro;
+    s.model_installed = false;
+    s.selected_voice = Some("af_heart".into());
+    let m = build(&s);
+    let voice = m.submenu("Voice").unwrap();
+    match &voice[0] {
+        Item::Entry(e) => {
+            assert!(e.label.starts_with("Download Kokoro voice"));
+            assert_eq!(e.action, Action::DownloadKokoro);
+            assert!(e.enabled);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(labels(voice).contains(&"Heart (American woman)".to_string()));
+    assert!(m.tooltip.contains("not downloaded"));
+}
+
+#[test]
+fn kokoro_installed_lists_recommended_first_then_more() {
+    let mut s = state();
+    s.engine = EngineKind::Kokoro;
+    s.model_installed = true;
+    s.voices = KOKORO_ENGLISH.iter().map(|v| v.to_string()).collect();
+    s.selected_voice = Some("bm_george".into());
+    let m = build(&s);
+    let voice = m.submenu("Voice").unwrap();
+    let l = labels(voice);
+    assert_eq!(l[0], "Heart (American woman)");
+    assert_eq!(l.last().unwrap(), "More voices >");
+    assert_eq!(checked(voice), vec!["George (British man)".to_string()]);
+    assert_eq!(
+        m.entry("Bella (American woman)").unwrap().action,
+        Action::SetVoice("af_bella".into())
+    );
+    // Not recommended voices sit in the "More voices" submenu.
+    assert!(m.entry("Santa (American man)").is_some());
+    assert!(!l.contains(&"Santa (American man)".to_string()));
+}
+
+#[test]
+fn kokoro_labels_and_split() {
+    assert_eq!(kokoro_label("af_heart"), "Heart (American woman)");
+    assert_eq!(kokoro_label("bm_george"), "George (British man)");
+    assert_eq!(kokoro_label("jf_alpha"), "jf_alpha");
+    assert_eq!(kokoro_label("weird"), "weird");
+    let all: Vec<String> = KOKORO_ENGLISH.iter().map(|v| v.to_string()).collect();
+    let (rec, rest) = kokoro_split(&all);
+    assert_eq!(rec, KOKORO_RECOMMENDED.map(String::from).to_vec());
+    assert_eq!(rec.len() + rest.len(), KOKORO_ENGLISH.len());
+    assert!(KOKORO_RECOMMENDED
+        .iter()
+        .all(|r| KOKORO_ENGLISH.contains(r)));
 }
