@@ -19,5 +19,6 @@ pub mod shortcuts;
 pub mod speech;
 pub mod transcript;
 pub mod uninstall;
+pub mod upgrade;
 
 pub use error::{ClaudibleError, Result};

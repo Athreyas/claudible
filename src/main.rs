@@ -52,6 +52,12 @@ enum Cmd {
     },
     /// Guided first-time setup.
     Setup,
+    /// Install the newest release over this one and restart the menu-bar app.
+    Upgrade {
+        /// Only say whether a newer version exists.
+        #[arg(long)]
+        check: bool,
+    },
     /// Check that everything is installed and working.
     Doctor,
     /// Remove hooks, login item and claudible's own files.
@@ -145,6 +151,52 @@ fn current_bin() -> claudible::Result<std::path::PathBuf> {
         .canonicalize()
         .map_err(fail)?;
     Ok(claudible::setup::stable_bin_path(&exe))
+}
+
+fn upgrade_cmd(paths: &Paths, check: bool) -> claudible::Result<()> {
+    use claudible::upgrade::{self, InstallKind};
+    let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("own version is semver");
+    println!("Installed: claudible {current}");
+    let (max, stable) = upgrade::fetch_versions()?;
+    let Some(newer) = upgrade::newer_version(&current, max.as_deref(), stable.as_deref()) else {
+        println!("You have the latest version.");
+        return Ok(());
+    };
+    println!("Available: claudible {newer}");
+    let bin = current_bin()?;
+    let cargo_home = upgrade::cargo_home();
+    let kind = upgrade::install_kind(&bin, &cargo_home);
+    let cmd = format!("cargo {}", upgrade::cargo_args(&newer).join(" "));
+    if check {
+        match kind {
+            InstallKind::Homebrew => println!("Upgrade with: brew upgrade claudible"),
+            _ => println!("Upgrade with: claudible upgrade"),
+        }
+        return Ok(());
+    }
+    match kind {
+        InstallKind::Homebrew => {
+            println!("This copy came from Homebrew. Upgrade with: brew upgrade claudible");
+            return Ok(());
+        }
+        InstallKind::Other => {
+            println!(
+                "This copy ({}) was not installed with cargo or Homebrew, so it is left alone.",
+                bin.display()
+            );
+            println!("Install the new version with: {cmd}");
+            return Ok(());
+        }
+        InstallKind::Cargo(home) => {
+            println!("Running: {cmd}   (this compiles claudible and takes a few minutes)");
+            upgrade::cargo_install(&home, &newer)?;
+        }
+    }
+    if upgrade::restart_menubar(paths, &bin) {
+        println!("Restarted the menu-bar app on the new version.");
+    }
+    println!("Upgraded to claudible {newer}. Hooks and settings are unchanged; run `claudible doctor` to check.");
+    Ok(())
 }
 
 fn doctor_cmd(paths: &Paths) {
@@ -417,6 +469,7 @@ fn main() {
                 &claudible::login_item::RealLaunchCtl,
             )
         })),
+        Some(Cmd::Upgrade { check }) => report(upgrade_cmd(&paths, check)),
         Some(Cmd::Doctor) => doctor_cmd(&paths),
         Some(Cmd::Uninstall {
             purge,

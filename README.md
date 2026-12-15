@@ -174,6 +174,19 @@ While the menu-bar app runs, these work from any app:
 
 Change one with `claudible config set shortcut_stop cmd+shift+f5`, or turn it off with `claudible config set shortcut_stop off`. A shortcut is modifiers (`ctrl`, `alt`/`option`, `shift`, `cmd`) plus one key (a letter, digit or F1 to F12), and must include `ctrl`, `alt` or `cmd`. The menu bar picks up changes within a second. If another app already owns a combination, claudible shows a notification and skips it.
 
+<a id="upgrade"></a>
+
+## ⬆️ Upgrade
+
+```sh
+claudible upgrade --check   # is there a newer version?
+claudible upgrade           # install it and restart the menu-bar app
+```
+
+`upgrade` asks crates.io for the newest release (a release candidate also follows newer release candidates; a stable version only stable ones), runs `cargo install claudible --version <new> --locked`, and restarts the menu-bar app if it is running. Hooks, settings, the Kokoro model and transcripts are kept; there is no need to run `setup` again. A Homebrew install is pointed to `brew upgrade claudible`.
+
+Coming from 0.1.0-rc.1, which has no `upgrade` command, upgrade once by hand: `cargo install claudible --version 0.1.0-rc.2 --locked`, then quit and restart the menu-bar app (`claudible menubar`).
+
 <a id="let-your-own-claude-set-it-up"></a>
 
 ## 🤖 Let your own Claude set it up
@@ -302,7 +315,8 @@ This will remove claudible's two hooks from ~/.claude/settings.json, plus the lo
 | `claudible config` | Print all settings. |
 | `claudible config get <key>` | Print one setting. |
 | `claudible config set <key> <value>` | Change one setting. |
-| `claudible kokoro install` | Download the Kokoro model (about 350 MB; the only network use). Then run `claudible config set engine kokoro` to use it. |
+| `claudible kokoro install` | Download the Kokoro model (about 350 MB). Then run `claudible config set engine kokoro` to use it. |
+| `claudible upgrade [--check]` | Install the newest release over this one and restart the menu-bar app. `--check` only says whether one exists. |
 | `claudible kokoro status` | Show whether the model is installed and where. |
 | `claudible doctor` | Check hooks, engine, model, permissions and other speakers. Prints a fix for each problem and exits non-zero if any check fails. |
 | `claudible uninstall [--purge] [--restore-backup]` | Remove hooks, login item and claudible's own files (see [Uninstall](#uninstall)). |
@@ -367,7 +381,7 @@ If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_
 ## 🔒 Privacy
 
 - No telemetry. No accounts. Nothing is sent anywhere.
-- The only network access is the Kokoro model download, which you opt in to (`claudible setup` or `claudible kokoro install`), from github.com.
+- Network access happens only when you ask for it: the Kokoro model download (`claudible setup` or `claudible kokoro install`, from github.com) and `claudible upgrade` (asks crates.io for the latest version, then runs `cargo install`). Nothing checks for updates in the background.
 - Everything else runs locally: reading the transcript, cleaning the text, speech.
 - **Transcripts may contain code and secrets.** The archive is opt-in and off by default. When on, folders are created with mode 0700 and files with 0600. Transcripts are never uploaded and never deleted by claudible.
 - The text of the latest reply is kept in `~/.local/state/claudible/last.txt` so "Repeat last reply" works. State files (last reply, speaker pid, log) are created with mode 0600 inside a 0700 directory.

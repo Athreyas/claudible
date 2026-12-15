@@ -283,6 +283,7 @@ dependencies = [
  "libc",
  "ort",
  "regex",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
