@@ -81,6 +81,12 @@ impl DiskSpace for RealDisk {
 /// Anything that can install the Kokoro model (real or fake in setup tests).
 pub trait ModelInstaller {
     fn install(&self, paths: &Paths, progress: &mut dyn FnMut(u64, u64)) -> Result<()>;
+
+    /// Install espeak-ng (Kokoro's phonemizer) with Homebrew. `log`: append
+    /// the output there instead of showing it. Fakes default to "not available".
+    fn install_espeak(&self, _log: Option<&Path>) -> Result<()> {
+        Err(crate::deps::no_brew())
+    }
 }
 
 pub struct RealInstaller;
@@ -88,6 +94,11 @@ pub struct RealInstaller;
 impl ModelInstaller for RealInstaller {
     fn install(&self, paths: &Paths, progress: &mut dyn FnMut(u64, u64)) -> Result<()> {
         ensure(paths, DEFAULT_BASE_URL, progress).map(|_| ())
+    }
+
+    fn install_espeak(&self, log: Option<&Path>) -> Result<()> {
+        let brew = crate::deps::find_brew().ok_or_else(crate::deps::no_brew)?;
+        crate::deps::install_espeak(&brew, log)
     }
 }
 

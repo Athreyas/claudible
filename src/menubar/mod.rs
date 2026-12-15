@@ -200,6 +200,53 @@ impl Hotkeys {
     }
 }
 
+const UPDATE_FIRST: Duration = Duration::from_secs(20);
+const UPDATE_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Ask crates.io for a newer claudible now and then (only while
+/// `check_updates` is on), and show it in the menu. Failures only log.
+fn spawn_update_checker(paths: Paths) {
+    std::thread::spawn(move || {
+        std::thread::sleep(UPDATE_FIRST);
+        loop {
+            let enabled = crate::config::Config::load(&paths).map_or(true, |c| c.check_updates);
+            if enabled {
+                check_for_update(&paths);
+            } else {
+                actions::set_update_available(None);
+            }
+            std::thread::sleep(UPDATE_EVERY);
+        }
+    });
+}
+
+fn check_for_update(paths: &Paths) {
+    let Ok(current) = semver::Version::parse(env!("CARGO_PKG_VERSION")) else {
+        return;
+    };
+    match crate::upgrade::fetch_versions() {
+        Ok((max, stable)) => {
+            let newer = crate::upgrade::newer_version(&current, max.as_deref(), stable.as_deref())
+                .map(|v| v.to_string());
+            if actions::set_update_available(newer.clone()) {
+                if let Some(v) = newer {
+                    log(paths, &format!("update available: {v}"));
+                    OsascriptNotifier.notify(
+                        "claudible",
+                        &format!(
+                            "claudible {v} is available. Choose Update in the menu to install it."
+                        ),
+                    );
+                }
+            }
+        }
+        Err(e) => log(
+            paths,
+            &format!("update check failed: {}: {}", e.what, e.why),
+        ),
+    }
+}
+
 fn fatal(e: &ClaudibleError) -> ! {
     eprintln!("Error: {}\n  Why: {}\n  Fix: {}", e.what, e.why, e.fix);
     std::process::exit(1);
@@ -253,6 +300,9 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
         }));
     }
     spawn_poller(paths.clone(), cache.clone(), proxy.clone(), initial.clone());
+    if !selftest {
+        spawn_update_checker(paths.clone());
+    }
     if selftest {
         let p = proxy.clone();
         let again = initial.clone();

@@ -73,9 +73,7 @@ pub fn run_setup_with(
     );
     if pick == 1 {
         cfg.engine = EngineKind::Kokoro;
-        if crate::engine::kokoro::phonemize::find_espeak().is_none() {
-            p.warn("Kokoro also needs espeak-ng: run `brew install espeak-ng`. Until then the system voice is used.");
-        }
+        offer_espeak(p, installer);
         offer_download(p, paths, installer);
     } else {
         cfg.engine = EngineKind::Say;
@@ -193,6 +191,34 @@ pub fn run_setup_with(
         ],
     );
     Ok(())
+}
+
+/// Make sure espeak-ng (Kokoro's phonemizer) is there, offering to install it
+/// with Homebrew. Never fatal: without it the system voice is used.
+pub fn offer_espeak(p: &dyn Prompter, installer: &dyn ModelInstaller) {
+    if crate::deps::espeak_installed() {
+        p.ok("espeak-ng is installed");
+        return;
+    }
+    if crate::deps::find_brew().is_none() {
+        p.warn("Kokoro needs espeak-ng, and Homebrew is not installed. Install Homebrew from https://brew.sh, then run `brew install espeak-ng`. Until then the system voice is used.");
+        return;
+    }
+    if !p.confirm(
+        "Kokoro needs espeak-ng. Install it with Homebrew now (brew install espeak-ng)?",
+        true,
+    ) {
+        p.warn("Skipped espeak-ng. Install it later with `brew install espeak-ng`; until then the system voice is used.");
+        return;
+    }
+    p.info("Running brew install espeak-ng ...");
+    match installer.install_espeak(None) {
+        Ok(()) => p.ok("espeak-ng is installed"),
+        Err(e) => p.warn(&format!(
+            "{}: {}. {}. Until then the system voice is used.",
+            e.what, e.why, e.fix
+        )),
+    }
 }
 
 /// Offer the one-time Kokoro download. A failure is never fatal: the engine

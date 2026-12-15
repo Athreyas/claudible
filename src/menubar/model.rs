@@ -1,5 +1,5 @@
 //! Pure menu model: what the menu looks like for a given state. No UI types.
-use super::actions::{Action, DownloadStatus};
+use super::actions::{Action, DownloadStatus, JobStatus};
 use super::voices::{kokoro_label, kokoro_split, VoiceCache, KOKORO_RECOMMENDED, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
 use crate::paths::Paths;
@@ -24,6 +24,12 @@ pub struct MenuState {
     pub last_reply_exists: bool,
     pub shortcuts: Shortcuts,
     pub download: DownloadStatus,
+    /// Kokoro is the engine but espeak-ng is not installed.
+    pub espeak_missing: bool,
+    pub espeak_job: JobStatus,
+    /// A newer version found by the update check.
+    pub update: Option<String>,
+    pub upgrade_job: JobStatus,
 }
 
 impl Default for MenuState {
@@ -42,6 +48,10 @@ impl Default for MenuState {
             last_reply_exists: false,
             shortcuts: Shortcuts::default(),
             download: DownloadStatus::Idle,
+            espeak_missing: false,
+            espeak_job: JobStatus::Idle,
+            update: None,
+            upgrade_job: JobStatus::Idle,
         }
     }
 }
@@ -79,6 +89,10 @@ impl MenuState {
                 &cfg.shortcut_mute,
             ),
             download: super::actions::download_status(),
+            espeak_missing: cfg.engine == EngineKind::Kokoro && !crate::deps::espeak_installed(),
+            espeak_job: super::actions::espeak_job(),
+            update: super::actions::update_available(),
+            upgrade_job: super::actions::upgrade_job(),
         }
     }
 }
@@ -198,10 +212,12 @@ fn kokoro_voice_items(s: &MenuState) -> Vec<Item> {
         }
     }
     let (rec, rest) = kokoro_split(&voices);
-    let mut items: Vec<Item> = rec
-        .iter()
-        .map(|v| voice_check(s, v, &kokoro_label(v)))
-        .collect();
+    let mut items: Vec<Item> = Vec::new();
+    if s.espeak_missing {
+        items.push(espeak_item(s));
+        items.push(Item::Separator);
+    }
+    items.extend(rec.iter().map(|v| voice_check(s, v, &kokoro_label(v))));
     if !rest.is_empty() {
         if !items.is_empty() {
             items.push(Item::Separator);
@@ -235,6 +251,34 @@ fn voice_items(s: &MenuState) -> Vec<Item> {
     voices.iter().map(|v| voice_check(s, v, v)).collect()
 }
 
+/// Install espeak-ng from the menu, its progress, or a retry.
+fn espeak_item(s: &MenuState) -> Item {
+    match &s.espeak_job {
+        JobStatus::Running => disabled("Installing espeak-ng\u{2026}"),
+        JobStatus::Failed(_) => entry(
+            "espeak-ng install failed \u{2013} Try again",
+            Action::InstallEspeak,
+        ),
+        JobStatus::Idle => entry(
+            "Install espeak-ng (Kokoro needs it)\u{2026}",
+            Action::InstallEspeak,
+        ),
+    }
+}
+
+/// The update row at the top of the menu, when a newer version exists.
+fn update_item(s: &MenuState) -> Option<Item> {
+    let v = s.update.as_ref()?;
+    Some(match &s.upgrade_job {
+        JobStatus::Running => disabled(&format!("Updating to {v}\u{2026} (a few minutes)")),
+        JobStatus::Failed(_) => entry("Update failed \u{2013} Try again", Action::Upgrade),
+        JobStatus::Idle => entry(
+            &format!("\u{2B06} Update available: {v} \u{2013} Install"),
+            Action::Upgrade,
+        ),
+    })
+}
+
 /// The download row: start it, its progress, or a retry after a failure.
 fn download_item(s: &MenuState) -> Item {
     match &s.download {
@@ -266,6 +310,8 @@ fn engine_items(s: &MenuState) -> Vec<Item> {
     ];
     if !s.model_installed {
         items.push(download_item(s));
+    } else if s.espeak_missing {
+        items.push(espeak_item(s));
     }
     items
 }
@@ -273,6 +319,9 @@ fn engine_items(s: &MenuState) -> Vec<Item> {
 fn tooltip(s: &MenuState) -> String {
     let engine = match s.engine {
         EngineKind::Say => "system voice",
+        EngineKind::Kokoro if s.model_installed && s.espeak_missing => {
+            "Kokoro needs espeak-ng, using the system voice"
+        }
         EngineKind::Kokoro if s.model_installed => "Kokoro voice",
         EngineKind::Kokoro => match &s.download {
             DownloadStatus::Running(_) => "downloading Kokoro, using the system voice meanwhile",
@@ -305,7 +354,12 @@ pub fn build(s: &MenuState) -> MenuModel {
         }),
         other => other,
     };
-    let items = vec![
+    let mut items: Vec<Item> = Vec::new();
+    if let Some(u) = update_item(s) {
+        items.push(u);
+        items.push(Item::Separator);
+    }
+    items.extend([
         with_shortcut(
             entry(
                 if s.muted {
@@ -361,7 +415,7 @@ pub fn build(s: &MenuState) -> MenuModel {
         entry("Run doctor\u{2026}", Action::RunDoctor),
         entry("About claudible", Action::About),
         entry("Quit claudible", Action::Quit),
-    ];
+    ]);
     MenuModel {
         title: if s.muted { "\u{1F507}" } else { "\u{1F50A}" },
         tooltip: tooltip(s),

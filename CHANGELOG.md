@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-rc.4] - 2026-12-15
+
+### Added
+
+- espeak-ng from setup: choosing Kokoro offers `brew install espeak-ng` (with consent), as does `claudible kokoro install`. Without Homebrew, setup says how to get it.
+- The menu shows "Install espeak-ng (Kokoro needs it)..." while Kokoro is selected and espeak-ng is missing, with progress and a retry.
+- Update notice in the menu bar: it checks crates.io about 20 s after start and every 6 hours and shows "Update available: <version> – Install" at the top of the menu, which runs `claudible upgrade` (progress and retry shown in the menu). New setting `check_updates` (default `true`).
+
 ## [0.1.0-rc.3] - 2026-12-15
 
 ### Added

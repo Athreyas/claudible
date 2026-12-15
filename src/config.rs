@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 const KEYS: &str = "engine, voice, speed, read_mode, summary_sentences, code_notice, \
-archive_enabled, archive_dir, kokoro_voice, shortcut_stop, shortcut_repeat, shortcut_mute";
+archive_enabled, archive_dir, kokoro_voice, shortcut_stop, shortcut_repeat, shortcut_mute, check_updates";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -98,6 +98,8 @@ pub struct Config {
     pub shortcut_stop: String,
     pub shortcut_repeat: String,
     pub shortcut_mute: String,
+    /// The menu-bar app asks crates.io for a newer version now and then.
+    pub check_updates: bool,
 }
 
 impl Default for Config {
@@ -118,6 +120,7 @@ impl Default for Config {
             shortcut_stop: crate::shortcuts::DEFAULT_STOP.to_string(),
             shortcut_repeat: crate::shortcuts::DEFAULT_REPEAT.to_string(),
             shortcut_mute: crate::shortcuts::DEFAULT_MUTE.to_string(),
+            check_updates: true,
         }
     }
 }
@@ -255,6 +258,7 @@ impl Config {
             "shortcut_stop" => self.shortcut_stop.clone(),
             "shortcut_repeat" => self.shortcut_repeat.clone(),
             "shortcut_mute" => self.shortcut_mute.clone(),
+            "check_updates" => self.check_updates.to_string(),
             _ => return None,
         })
     }
@@ -301,6 +305,7 @@ impl Config {
             }
             "code_notice" => self.code_notice = parse_bool(key, value)?,
             "archive_enabled" => self.archive_enabled = parse_bool(key, value)?,
+            "check_updates" => self.check_updates = parse_bool(key, value)?,
             "archive_dir" => {
                 self.archive_dir = absolute_dir(key, value, home)?;
             }
@@ -520,6 +525,15 @@ mod tests {
         assert!(c.set("shortcut_repeat", "shift+k", h()).is_err());
         // Two disabled shortcuts never collide.
         c.set("shortcut_repeat", "off", h()).unwrap();
+    }
+
+    #[test]
+    fn check_updates_defaults_on_and_can_be_turned_off() {
+        let mut c = Config::default();
+        assert_eq!(c.get("check_updates").as_deref(), Some("true"));
+        c.set("check_updates", "false", h()).unwrap();
+        assert!(!c.check_updates);
+        assert!(c.set("check_updates", "maybe", h()).is_err());
     }
 
     #[test]

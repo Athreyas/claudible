@@ -22,6 +22,8 @@ pub enum Action {
     SetSpeed(Speed),
     SetEngine(EngineKind),
     DownloadKokoro,
+    InstallEspeak,
+    Upgrade,
     SetReadMode(ReadMode),
     ToggleCodeNotice,
     ToggleArchive,
@@ -54,6 +56,11 @@ pub enum Outcome {
 /// Starts a child process and does not wait for it.
 pub trait Spawner {
     fn spawn(&self, bin: &Path, args: &[&str]) -> Result<()>;
+
+    /// Run a child to completion with its output appended to `log`.
+    fn run_wait(&self, bin: &Path, args: &[&str], _log: &Path) -> Result<()> {
+        self.spawn(bin, args)
+    }
 }
 
 pub struct RealSpawner;
@@ -78,6 +85,41 @@ impl Spawner for RealSpawner {
             let _ = child.wait();
         });
         Ok(())
+    }
+
+    fn run_wait(&self, bin: &Path, args: &[&str], log: &Path) -> Result<()> {
+        let open = || {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(log)
+        };
+        let mut cmd = Command::new(bin);
+        cmd.args(args).stdin(Stdio::null());
+        match (open(), open()) {
+            (Ok(o), Ok(e)) => cmd.stdout(o).stderr(e),
+            _ => cmd.stdout(Stdio::null()).stderr(Stdio::null()),
+        };
+        let what = format!("`claudible {}` failed", args.join(" "));
+        let status = cmd.status().map_err(|e| {
+            ClaudibleError::new(
+                what.clone(),
+                e.to_string(),
+                "Run it in a terminal to see why",
+            )
+        })?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(ClaudibleError::new(
+                what,
+                format!("it exited with {status}; details are in {}", log.display()),
+                format!(
+                    "Run `claudible {}` in a terminal to see why",
+                    args.join(" ")
+                ),
+            ))
+        }
     }
 }
 
@@ -119,6 +161,49 @@ pub enum DownloadStatus {
 }
 
 static STATUS: Mutex<DownloadStatus> = Mutex::new(DownloadStatus::Idle);
+
+/// A background job started from the menu (espeak-ng install, upgrade).
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub enum JobStatus {
+    #[default]
+    Idle,
+    Running,
+    Failed(String),
+}
+
+static ESPEAK_JOB: Mutex<JobStatus> = Mutex::new(JobStatus::Idle);
+static UPGRADE_JOB: Mutex<JobStatus> = Mutex::new(JobStatus::Idle);
+static UPDATE: Mutex<Option<String>> = Mutex::new(None);
+
+fn get<T: Clone>(m: &Mutex<T>) -> T {
+    m.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+fn put<T>(m: &Mutex<T>, v: T) {
+    *m.lock().unwrap_or_else(|p| p.into_inner()) = v;
+}
+
+pub fn espeak_job() -> JobStatus {
+    get(&ESPEAK_JOB)
+}
+
+pub fn upgrade_job() -> JobStatus {
+    get(&UPGRADE_JOB)
+}
+
+/// The newer version the update check found, if any.
+pub fn update_available() -> Option<String> {
+    get(&UPDATE)
+}
+
+/// Record the update check's result. Returns true if this version is new
+/// to this process (so it is announced once).
+pub fn set_update_available(v: Option<String>) -> bool {
+    let mut cur = UPDATE.lock().unwrap_or_else(|p| p.into_inner());
+    let fresh = v.is_some() && *cur != v;
+    *cur = v;
+    fresh
+}
 
 fn set_status(s: DownloadStatus) {
     *STATUS.lock().unwrap_or_else(|p| p.into_inner()) = s;
@@ -230,6 +315,43 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             }
         }
         Action::DownloadKokoro => Ok(download_kokoro(paths, ctx)),
+        Action::InstallEspeak => {
+            put(&ESPEAK_JOB, JobStatus::Running);
+            ctx.notifier.notify(
+                TITLE,
+                "Installing espeak-ng with Homebrew. This takes a minute.",
+            );
+            match ctx.installer.install_espeak(Some(&paths.log_file)) {
+                Ok(()) => {
+                    put(&ESPEAK_JOB, JobStatus::Idle);
+                    ctx.notifier
+                        .notify(TITLE, "espeak-ng is installed. Kokoro is ready.");
+                    Ok(Outcome::Notified)
+                }
+                Err(e) => {
+                    put(&ESPEAK_JOB, JobStatus::Failed(e.why.clone()));
+                    Err(e)
+                }
+            }
+        }
+        Action::Upgrade => {
+            put(&UPGRADE_JOB, JobStatus::Running);
+            // `claudible upgrade` restarts this app on the new version when
+            // it succeeds; if it returns, either nothing was installed or it failed.
+            match ctx
+                .spawner
+                .run_wait(&ctx.bin, &["upgrade"], &paths.log_file)
+            {
+                Ok(()) => {
+                    put(&UPGRADE_JOB, JobStatus::Idle);
+                    Ok(Outcome::Spawned)
+                }
+                Err(e) => {
+                    put(&UPGRADE_JOB, JobStatus::Failed(e.why.clone()));
+                    Err(e)
+                }
+            }
+        }
         Action::RunDoctor => {
             ctx.notifier.notify(TITLE, &doctor_summary(paths));
             Ok(Outcome::Notified)

@@ -301,3 +301,64 @@ fn download_row_shows_progress_and_retry() {
     assert!(retry.enabled);
     assert_eq!(retry.action, Action::DownloadKokoro);
 }
+
+#[test]
+fn update_row_tops_the_menu_and_tracks_the_job() {
+    use claudible::menubar::actions::JobStatus;
+    let mut s = state();
+    assert!(!matches!(&build(&s).items[0], Item::Entry(e) if e.action == Action::Upgrade));
+    s.update = Some("0.1.0-rc.4".into());
+    let m = build(&s);
+    match &m.items[0] {
+        Item::Entry(e) => {
+            assert!(
+                e.label.contains("0.1.0-rc.4") && e.label.contains("Install"),
+                "{}",
+                e.label
+            );
+            assert_eq!(e.action, Action::Upgrade);
+            assert!(e.enabled);
+        }
+        other => panic!("{other:?}"),
+    }
+    s.upgrade_job = JobStatus::Running;
+    match &build(&s).items[0] {
+        Item::Entry(e) => assert!(!e.enabled && e.label.starts_with("Updating to 0.1.0-rc.4")),
+        other => panic!("{other:?}"),
+    }
+    s.upgrade_job = JobStatus::Failed("x".into());
+    assert!(
+        build(&s)
+            .entry("Update failed \u{2013} Try again")
+            .unwrap()
+            .enabled
+    );
+}
+
+#[test]
+fn espeak_row_when_kokoro_ready_but_espeak_missing() {
+    use claudible::menubar::actions::JobStatus;
+    let mut s = state();
+    s.engine = EngineKind::Kokoro;
+    s.model_installed = true;
+    s.voices = KOKORO_ENGLISH.iter().map(|v| v.to_string()).collect();
+    assert!(build(&s)
+        .entry("Install espeak-ng (Kokoro needs it)\u{2026}")
+        .is_none());
+    s.espeak_missing = true;
+    let m = build(&s);
+    let row = m
+        .entry("Install espeak-ng (Kokoro needs it)\u{2026}")
+        .unwrap();
+    assert_eq!(row.action, Action::InstallEspeak);
+    assert!(labels(m.submenu("Engine").unwrap())
+        .contains(&"Install espeak-ng (Kokoro needs it)\u{2026}".to_string()));
+    assert!(m.tooltip.contains("espeak-ng"));
+    s.espeak_job = JobStatus::Running;
+    assert!(
+        !build(&s)
+            .entry("Installing espeak-ng\u{2026}")
+            .unwrap()
+            .enabled
+    );
+}
