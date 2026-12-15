@@ -7,7 +7,7 @@ Nothing here is automatic except what `.github/workflows/release.yml` does when 
 1. **Green main.** CI passes. Run `scripts/acceptance.sh` locally.
 2. **Version bump.** Edit `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` updates, move the `Unreleased` heading in `CHANGELOG.md` to the version and date, commit.
 3. **Dry-run the crate.** `cargo publish --dry-run` (builds the packaged crate; uploads nothing). `cargo package --list` shows what ships (45 files, 332.9 KiB, 95.1 KiB compressed at 0.1.0-rc.1; `tests/` is excluded).
-4. **Tag.** `git tag v0.1.0-rc.1 && git push origin v0.1.0-rc.1` (for a final release, `v0.1.0`). The tag must equal the `Cargo.toml` version prefixed with `v`, or the workflow fails early. Tags containing a `-` are marked as GitHub pre-releases by the workflow.
+4. **Tag.** `git tag -a v<version> -m "claudible <version>" && git push origin v<version>` (e.g. `v0.1.0-rc.2`) (for a final release, `v0.1.0`). The tag must equal the `Cargo.toml` version prefixed with `v`, or the workflow fails early. Tags containing a `-` are marked as GitHub pre-releases by the workflow.
 5. **Wait for the Release workflow.** It builds `aarch64-apple-darwin`, signs and notarizes if secrets are set, and creates a GitHub Release with `claudible-<version>-aarch64-apple-darwin.tar.gz` and its `.sha256`.
 6. **Update the formula** (see below) and push it to the tap. Skip this for release candidates.
 7. **Publish to crates.io** (see below).
