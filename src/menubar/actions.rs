@@ -106,21 +106,61 @@ fn update_config(paths: &Paths, f: impl FnOnce(&mut Config) -> Result<()>) -> Re
 
 static DOWNLOADING: AtomicBool = AtomicBool::new(false);
 
+/// Progress of the menu bar's Kokoro download, shown in the menu itself
+/// (notifications can be hidden by macOS).
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub enum DownloadStatus {
+    #[default]
+    Idle,
+    /// Percent done.
+    Running(u8),
+    /// Short reason; the full error went to the log.
+    Failed(String),
+}
+
+static STATUS: Mutex<DownloadStatus> = Mutex::new(DownloadStatus::Idle);
+
+fn set_status(s: DownloadStatus) {
+    *STATUS.lock().unwrap_or_else(|p| p.into_inner()) = s;
+}
+
+/// The download state of this process (always `Idle` outside the menu bar).
+pub fn download_status() -> DownloadStatus {
+    STATUS.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+/// What is on disk for each model file, for the log.
+fn model_files_report(paths: &Paths) -> String {
+    models::PINNED
+        .iter()
+        .map(|f| {
+            let p = paths.models_dir.join(f.name);
+            let part = paths.models_dir.join(format!("{}.part", f.name));
+            let size = |p: &Path| std::fs::metadata(p).ok().map(|m| m.len());
+            match (size(&p), size(&part)) {
+                (Some(n), _) => format!("{}: {n} of {} bytes", p.display(), f.bytes),
+                (None, Some(n)) => format!("{}: missing, {n} bytes partly downloaded", p.display()),
+                (None, None) => format!("{}: missing", p.display()),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// Clears the in-progress flag when dropped, even if the download panics.
 struct DownloadGuard;
 
 impl Drop for DownloadGuard {
     fn drop(&mut self) {
+        // A download that ended without reporting (a panic) must not show
+        // "Downloading..." forever.
+        let mut st = STATUS.lock().unwrap_or_else(|p| p.into_inner());
+        if matches!(*st, DownloadStatus::Running(_)) {
+            *st = DownloadStatus::Failed("the download stopped unexpectedly".to_string());
+        }
+        drop(st);
         DOWNLOADING.store(false, Ordering::SeqCst);
     }
-}
-
-fn kokoro_missing() -> ClaudibleError {
-    ClaudibleError::new(
-        "Can't switch to the Kokoro voice",
-        "the Kokoro model is not downloaded yet",
-        "Choose Engine > Download Kokoro voice\u{2026} in the menu first",
-    )
 }
 
 fn describe(e: &ClaudibleError) -> String {
@@ -168,13 +208,16 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             Ok(())
         }),
         Action::SetEngine(kind) => {
-            if kind == EngineKind::Kokoro && !models::is_installed(paths) {
-                return Err(kokoro_missing());
-            }
-            update_config(paths, |c| {
+            let out = update_config(paths, |c| {
                 c.engine = kind;
                 Ok(())
-            })
+            })?;
+            // Choosing Kokoro without the model starts the download; speech
+            // uses the system voice until it finishes.
+            if kind == EngineKind::Kokoro && !models::is_installed(paths) {
+                return Ok(download_kokoro(paths, ctx));
+            }
+            Ok(out)
         }
         Action::ToggleArchive => toggle_archive(paths, ctx),
         Action::ToggleLoginItem => {
@@ -248,7 +291,15 @@ fn begin_download() -> Option<DownloadGuard> {
 }
 
 fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
+    log(
+        paths,
+        &format!(
+            "Kokoro download requested; found {}",
+            model_files_report(paths)
+        ),
+    );
     if models::is_installed(paths) {
+        set_status(DownloadStatus::Idle);
         ctx.notifier
             .notify(TITLE, "The Kokoro voice is already downloaded.");
         return Outcome::DownloadFinished;
@@ -262,9 +313,11 @@ fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
         TITLE,
         "Downloading the Kokoro voice (about 350 MB). You can keep working.",
     );
+    set_status(DownloadStatus::Running(0));
     let mut next = 25;
     let mut progress = |done: u64, total: u64| {
         let pct = (done * 100).checked_div(total).unwrap_or(100);
+        set_status(DownloadStatus::Running(pct.min(99) as u8));
         if pct >= next && pct < 100 {
             ctx.notifier
                 .notify(TITLE, &format!("Downloading the Kokoro voice: {pct}%"));
@@ -273,6 +326,8 @@ fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
     };
     match ctx.installer.install(paths, &mut progress) {
         Ok(()) => {
+            set_status(DownloadStatus::Idle);
+            log(paths, "Kokoro download finished");
             ctx.notifier.notify(
                 TITLE,
                 "The Kokoro voice is ready. Choose it under Engine in the menu.",
@@ -280,6 +335,7 @@ fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
             Outcome::DownloadFinished
         }
         Err(e) => {
+            set_status(DownloadStatus::Failed(e.why.clone()));
             report_error(paths, ctx.notifier, "DownloadKokoro", &e);
             Outcome::DownloadFailed
         }
