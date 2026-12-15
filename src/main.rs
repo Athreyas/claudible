@@ -83,8 +83,13 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum KokoroCmd {
-    /// Download the Kokoro model (about 350 MB, the only network use).
-    Install,
+    /// Download the Kokoro model (about 350 MB), or install files you already have.
+    Install {
+        /// Folder that already holds kokoro-v1.0.onnx and voices-v1.0.bin
+        /// (checked against the pinned SHA-256, then copied).
+        #[arg(long, value_name = "DIR")]
+        from: Option<std::path::PathBuf>,
+    },
     /// Show whether the model is installed.
     Status,
 }
@@ -399,18 +404,23 @@ fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> claudible::Result<()> {
             }
             Ok(())
         }
-        KokoroCmd::Install => {
+        KokoroCmd::Install { from } => {
             if claudible::engine::kokoro::phonemize::find_espeak().is_none() {
                 eprintln!("Note: Kokoro needs espeak-ng, which is not on your PATH. Install it with: brew install espeak-ng");
             }
-            let mut next = 5;
-            let files = models::ensure(paths, models::DEFAULT_BASE_URL, &mut |done, total| {
-                let pct = (done * 100).checked_div(total).unwrap_or(100);
-                if pct >= next {
-                    eprintln!("Downloading the Kokoro voice: {pct}%");
-                    next = (pct / 5 + 1) * 5;
-                }
-            })?;
+            let files = if let Some(dir) = from {
+                println!("Checking the files in {} ...", dir.display());
+                models::import_from(paths, &dir, &models::PINNED)?
+            } else {
+                let mut next = 5;
+                models::ensure(paths, models::DEFAULT_BASE_URL, &mut |done, total| {
+                    let pct = (done * 100).checked_div(total).unwrap_or(100);
+                    if pct >= next {
+                        eprintln!("Downloading the Kokoro voice: {pct}%");
+                        next = (pct / 5 + 1) * 5;
+                    }
+                })?
+            };
             println!("Kokoro model: {}", files.model.display());
             println!("Kokoro voices: {}", files.voices.display());
             let engine = match Config::load(paths) {
@@ -440,6 +450,7 @@ fn report(r: claudible::Result<()>) {
 }
 
 fn main() {
+    claudible::prompt::apply_color_preference();
     let cli = Cli::parse();
     let paths = Paths::from_env();
     match cli.command {

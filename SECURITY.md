@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-claudible is a one-person project. Only the latest release (currently the release candidate `0.1.0-rc.2`) receives security fixes.
+claudible is a one-person project. Only the latest release (currently the release candidate `0.1.0-rc.3`) receives security fixes.
 
 ## Reporting a vulnerability
 

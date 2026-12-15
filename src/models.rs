@@ -144,11 +144,25 @@ fn no_space(need_have: Option<(u64, u64)>) -> ClaudibleError {
     )
 }
 
+/// A TLS failure caused by a certificate the Mac does not trust, typical of
+/// networks that inspect HTTPS with their own root certificate.
+pub fn is_cert_error(why: &str) -> bool {
+    let w = why.to_ascii_lowercase();
+    w.contains("unknownissuer")
+        || w.contains("invalid peer certificate")
+        || w.contains("certificate")
+}
+
 fn net_err(url: &str, why: String) -> ClaudibleError {
+    let fix = if is_cert_error(&why) {
+        "Your network presented a certificate this Mac does not trust (common on work networks that inspect HTTPS). claudible trusts the same certificates as Safari: ask IT to install the network's root certificate in the keychain, or download the two files with curl as shown under Troubleshooting in the README, then run `claudible kokoro status`"
+    } else {
+        "Check your network, proxy (HTTPS_PROXY is honoured), VPN or firewall (claudible only contacts github.com for this download), then re-run `claudible kokoro install`"
+    };
     ClaudibleError::new(
         format!("Can't download the Kokoro voice from {url}"),
         why,
-        "Check your network, proxy, VPN or firewall (claudible only contacts github.com for this download), then re-run `claudible kokoro install`",
+        fix,
     )
 }
 
@@ -472,4 +486,118 @@ fn stream(
 pub fn switch_hint(engine: crate::config::EngineKind) -> Option<&'static str> {
     (engine == crate::config::EngineKind::Say)
         .then_some("To use it, run: claudible config set engine kokoro")
+}
+
+/// Install model files someone already downloaded (for example with curl
+/// or a browser) from `dir`. Each file must have the pinned size and
+/// SHA-256; it is copied, never moved, so `dir` is left as it was.
+pub fn import_from(paths: &Paths, dir: &Path, files: &[PinnedFile]) -> Result<ModelFiles> {
+    let models = &paths.models_dir;
+    crate::fsutil::create_private_dir(models)?;
+    for f in files {
+        let src = dir.join(f.name);
+        let bad = |why: String| {
+            ClaudibleError::new(
+                format!("Can't use {}", src.display()),
+                why,
+                format!(
+                    "Download {} again from {DEFAULT_BASE_URL}/{}, or run `claudible kokoro install` without --from",
+                    f.name, f.url_path
+                ),
+            )
+        };
+        let len = std::fs::metadata(&src)
+            .map_err(|e| bad(e.to_string()))?
+            .len();
+        if len != f.bytes {
+            return Err(bad(format!("it is {len} bytes, expected {}", f.bytes)));
+        }
+        let mut hasher = Sha256::new();
+        hash_prefix(&src, &mut hasher)?;
+        let got: String = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if got != f.sha256 {
+            return Err(bad("its SHA-256 does not match the pinned file".to_string()));
+        }
+        let dest = models.join(f.name);
+        let tmp = models.join(format!("{}.import", f.name));
+        let io = |e: std::io::Error| {
+            ClaudibleError::new(
+                format!("Can't copy {} into {}", f.name, models.display()),
+                e.to_string(),
+                "Check free disk space and that the folder is writable",
+            )
+        };
+        std::fs::copy(&src, &tmp).map_err(io)?;
+        std::fs::rename(&tmp, &dest).map_err(io)?;
+    }
+    let name = |i: usize| files.get(i).map_or(PINNED[i].name, |f| f.name);
+    Ok(ModelFiles {
+        model: models.join(name(0)),
+        voices: models.join(name(1)),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn certificate_failures_get_the_work_network_fix() {
+        let e = net_err(
+            "https://x/y",
+            "Connection Failed: tls connection init failed: invalid peer certificate: UnknownIssuer".into(),
+        );
+        assert!(
+            e.fix.contains("certificate this Mac does not trust"),
+            "{}",
+            e.fix
+        );
+        assert!(e.fix.contains("curl"));
+        let e = net_err(
+            "https://x/y",
+            "Connection Failed: Connect error: timed out".into(),
+        );
+        assert!(e.fix.contains("HTTPS_PROXY"), "{}", e.fix);
+    }
+
+    fn pinned(name: &'static str, body: &[u8]) -> PinnedFile {
+        let sha: String = Sha256::digest(body)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        PinnedFile {
+            name,
+            bytes: body.len() as u64,
+            sha256: Box::leak(sha.into_boxed_str()),
+            url_path: name,
+        }
+    }
+
+    #[test]
+    fn import_checks_size_and_hash_and_copies() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = Paths::under(&d.path().join("home"));
+        let src = d.path().join("downloads");
+        std::fs::create_dir_all(&src).unwrap();
+        let files = [pinned("m.onnx", b"model bytes"), pinned("v.bin", b"voices")];
+        std::fs::write(src.join("m.onnx"), b"model bytes").unwrap();
+        std::fs::write(src.join("v.bin"), b"voicez").unwrap();
+        let e = import_from(&paths, &src, &files).unwrap_err();
+        assert!(e.why.contains("SHA-256"), "{}", e.why);
+        assert!(!paths.models_dir.join("v.bin").exists());
+
+        std::fs::write(src.join("v.bin"), b"voices!").unwrap();
+        let e = import_from(&paths, &src, &files).unwrap_err();
+        assert!(e.why.contains("expected 6"), "{}", e.why);
+
+        std::fs::write(src.join("v.bin"), b"voices").unwrap();
+        let got = import_from(&paths, &src, &files).unwrap();
+        assert_eq!(std::fs::read(&got.voices).unwrap(), b"voices");
+        assert_eq!(std::fs::read(&got.model).unwrap(), b"model bytes");
+        assert!(src.join("m.onnx").exists(), "source is copied, not moved");
+    }
 }

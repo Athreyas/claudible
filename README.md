@@ -17,7 +17,7 @@
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
 ![Platform: Apple Silicon](https://img.shields.io/badge/platform-Apple%20Silicon%20macOS-lightgrey)
 ![Language: Rust](https://img.shields.io/badge/language-Rust-orange)
-![Version: 0.1.0-rc.2](https://img.shields.io/badge/version-0.1.0--rc.2-yellow)
+![Version: 0.1.0-rc.3](https://img.shields.io/badge/version-0.1.0--rc.3-yellow)
 ![Status: release candidate](https://img.shields.io/badge/status-release%20candidate-yellow)
 
 </div>
@@ -34,10 +34,10 @@ with a click. It is a small Rust command-line tool for Apple Silicon Macs.
 
 ## ⚡ Quick start
 
-> **Release candidate.** `0.1.0-rc.2` is a pre-release, so Cargo installs it only when you ask for the version.
+> **Release candidate.** `0.1.0-rc.3` is a pre-release, so Cargo installs it only when you ask for the version.
 
 ```sh
-cargo install claudible --version 0.1.0-rc.2   # needs a current Rust, see Install
+cargo install claudible --version 0.1.0-rc.3   # needs a current Rust, see Install
 claudible setup                                # hooks into Claude Code, asks a few questions
 claudible say-test                             # you should hear a short sample
 ```
@@ -70,13 +70,13 @@ Pick the first option that works:
 1. From crates.io:
 
    ```sh
-   cargo install claudible --version 0.1.0-rc.2
+   cargo install claudible --version 0.1.0-rc.3
    ```
 
 2. From the git tag:
 
    ```sh
-   cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.2
+   cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.3
    ```
 
 3. From a clone of the repository (works at any time):
@@ -185,7 +185,7 @@ claudible upgrade           # install it and restart the menu-bar app
 
 `upgrade` asks crates.io for the newest release (a release candidate also follows newer release candidates; a stable version only stable ones), runs `cargo install claudible --version <new> --locked`, and restarts the menu-bar app if it is running. Hooks, settings, the Kokoro model and transcripts are kept; there is no need to run `setup` again. A Homebrew install is pointed to `brew upgrade claudible`.
 
-Coming from 0.1.0-rc.1, which has no `upgrade` command, upgrade once by hand: `cargo install claudible --version 0.1.0-rc.2 --locked`, then quit and restart the menu-bar app (`claudible menubar`).
+Coming from 0.1.0-rc.1, which has no `upgrade` command, upgrade once by hand: `cargo install claudible --version 0.1.0-rc.3 --locked`, then quit and restart the menu-bar app (`claudible menubar`).
 
 <a id="let-your-own-claude-set-it-up"></a>
 
@@ -204,13 +204,13 @@ If `claudible doctor` then reports that another speaker hook would double-read, 
 ### 1. Install and verify
 
 ```text
-This will install claudible 0.1.0-rc.2 (a release candidate that makes Claude Code speak its replies) and add two hooks to ~/.claude/settings.json: a Stop hook (claudible speak) and a UserPromptSubmit hook (claudible stop). Ask me before you install anything with brew and before anything destructive.
+This will install claudible 0.1.0-rc.3 (a release candidate that makes Claude Code speak its replies) and add two hooks to ~/.claude/settings.json: a Stop hook (claudible speak) and a UserPromptSubmit hook (claudible stop). Ask me before you install anything with brew and before anything destructive.
 
 1. Show me the hooks section of ~/.claude/settings.json now (or say there is no file), so we have a "before".
 2. Check I have an Apple Silicon Mac (uname -m should print arm64) and a Rust toolchain (cargo --version, Rust 1.95 or newer; that minimum comes from dependency declarations and has not been tested on 1.95 itself). If cargo is missing or older, stop and tell me to install a current toolchain from https://rustup.rs; do not install Rust without asking.
 3. Warn me first: the install compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes. Run it with a long timeout or in the background, and tell me while it runs. Try these in order and stop at the first that works:
-   a. cargo install claudible --version 0.1.0-rc.2
-   b. cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.2
+   a. cargo install claudible --version 0.1.0-rc.3
+   b. cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.3
    c. With my OK: git clone https://github.com/Athreyas/claudible /tmp/claudible-src && cargo install --path /tmp/claudible-src
 4. Run: claudible setup </dev/null
    It skips all four questions, keeps the current engine, and still installs the two hooks with a backup at ~/.claude/settings.json.claudible-bak (created only if a settings.json existed and no backup existed yet).
@@ -315,7 +315,7 @@ This will remove claudible's two hooks from ~/.claude/settings.json, plus the lo
 | `claudible config` | Print all settings. |
 | `claudible config get <key>` | Print one setting. |
 | `claudible config set <key> <value>` | Change one setting. |
-| `claudible kokoro install` | Download the Kokoro model (about 350 MB). Then run `claudible config set engine kokoro` to use it. |
+| `claudible kokoro install [--from <dir>]` | Download the Kokoro model (about 350 MB), or with `--from` install the two files from a folder you already have (checked by SHA-256). Then run `claudible config set engine kokoro` to use it. |
 | `claudible upgrade [--check]` | Install the newest release over this one and restart the menu-bar app. `--check` only says whether one exists. |
 | `claudible kokoro status` | Show whether the model is installed and where. |
 | `claudible doctor` | Check hooks, engine, model, permissions and other speakers. Prints a fix for each problem and exits non-zero if any check fails. |
@@ -397,6 +397,20 @@ If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_
 - **Replies are read twice.** An older speaker hook (such as a previous script) is still in `~/.claude/settings.json`. Re-run `claudible setup` and accept the removal, or remove it by hand. `claudible doctor` flags this.
 - **A reading will not stop or you want silence now.** `claudible stop`, or `claudible mute` to also keep later replies quiet. This is the same flag as the menu's mute item.
 - **No icon in the menu bar?** If your menu bar is full, macOS parks overflow status items off-screen (observed on macOS 26.7 with the icon placed far outside the visible display area). Quit or hide other menu-bar items or use a menu-bar manager. Speech and the hooks work without the icon; `claudible mute`, `unmute`, `toggle` and `stop` work from a terminal.
+- **Kokoro download fails with `UnknownIssuer` or another certificate error.** Your network inspects HTTPS with its own root certificate (common at work). claudible trusts the certificates in the macOS keychain, like Safari, so this means that root is not trusted there; IT can install it. Or download the two files with curl and check them:
+
+  ```sh
+  mkdir -p ~/.local/share/claudible/models && cd ~/.local/share/claudible/models
+  curl -fLO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+  curl -fLO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+  shasum -a 256 -c <<'EOF'
+  7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5  kokoro-v1.0.onnx
+  bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  voices-v1.0.bin
+  EOF
+  claudible kokoro status
+  ```
+
+  Both lines must say `OK`. Already have the two files somewhere else (for example from an earlier Kokoro setup)? `claudible kokoro install --from <that folder>` checks their SHA-256 and copies them in. A proxy set in `HTTPS_PROXY` is used by `claudible kokoro install` run from a terminal.
 - **Kokoro delay before each reply.** Expected, see the limits above. Switch back with `claudible config set engine say`.
 
 </details>
@@ -418,7 +432,7 @@ removes claudible's hooks from `~/.claude/settings.json` (only entries that run 
 
 ## 🚧 Status
 
-This is **v0.1.0-rc.2**, a release candidate, published on crates.io and as a GitHub pre-release.
+This is **v0.1.0-rc.3**, a release candidate, published on crates.io and as a GitHub pre-release.
 
 Verified:
 
@@ -427,7 +441,7 @@ Verified:
 - Phonemizer parity: with the real `espeak-ng`, the Kokoro token IDs match the reference implementation on 20 of 20 test sentences.
 - Real Kokoro model synthesis runs and produces audio.
 - CI (format, clippy, tests) runs on GitHub's Apple Silicon runners; the release workflow builds, packages and publishes the GitHub pre-release.
-- `cargo install` from crates.io builds and runs (checked for rc.1 and rc.2 in a clean install directory).
+- `cargo install` from crates.io builds and runs (checked for each release candidate in a clean install directory).
 
 Not verified yet:
 
