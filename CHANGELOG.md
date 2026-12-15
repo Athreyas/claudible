@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-rc.3] - 2026-12-15
+
+### Added
+
+- A cleaner, colourful `setup`: a title, four numbered steps, ✓ and ! markers, a live download bar and a closing summary with next commands. Respects `NO_COLOR`; plain text when not in a terminal. The espeak-ng note appears only when espeak-ng is missing.
+- `claudible upgrade` and the Kokoro download explain certificate failures and show a command that works (cargo, or curl with checksums).
+- `claudible kokoro install --from <dir>`: install `kokoro-v1.0.onnx` and `voices-v1.0.bin` you already downloaded (checked against the pinned SHA-256, copied, the originals kept).
+
+### Fixed
+
+- The Kokoro download (and `claudible upgrade`) failed with `invalid peer certificate: UnknownIssuer` on networks that inspect HTTPS with their own root certificate, even when the Mac trusts it. Downloads now use the macOS keychain's trusted certificates, like Safari and curl, and honour `HTTPS_PROXY`. A certificate failure now explains the cause and points to a curl-and-checksum fallback in the README.
+
 ## [0.1.0-rc.2] - 2026-12-15
 
 Second release candidate: `cargo install claudible --version 0.1.0-rc.2`.

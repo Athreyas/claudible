@@ -58,13 +58,13 @@ pub fn run_setup_with(
     menubar: bool,
     installer: &dyn ModelInstaller,
 ) -> Result<()> {
-    p.info("Welcome to claudible: it makes Claude Code speak its replies.");
+    const STEPS: usize = 4;
+    p.banner();
     if !is_supported_platform() {
-        p.info(
-            "Warning: claudible v0.1 targets Apple Silicon Macs. It may not work on this machine.",
-        );
+        p.warn("claudible v0.1 targets Apple Silicon Macs. It may not work on this machine.");
     }
 
+    p.step(1, STEPS, "Voice");
     let mut cfg = Config::load(paths)?;
     let pick = p.choose(
         "Which voice do you want?",
@@ -73,7 +73,9 @@ pub fn run_setup_with(
     );
     if pick == 1 {
         cfg.engine = EngineKind::Kokoro;
-        p.info("Kokoro selected. It also needs espeak-ng: `brew install espeak-ng`.");
+        if crate::engine::kokoro::phonemize::find_espeak().is_none() {
+            p.warn("Kokoro also needs espeak-ng: run `brew install espeak-ng`. Until then the system voice is used.");
+        }
         offer_download(p, paths, installer);
     } else {
         cfg.engine = EngineKind::Say;
@@ -85,13 +87,14 @@ pub fn run_setup_with(
             .map_err(|e| io_err(format!("Can't create {}", paths.config_dir.display()), e))?;
         std::fs::copy(&old_mute, &paths.mute_flag)
             .map_err(|e| io_err("Can't migrate the old mute flag".to_string(), e))?;
-        p.info("Kept your existing mute setting.");
+        p.ok("Kept your existing mute setting");
     }
 
+    p.step(2, STEPS, "Claude Code hooks");
     let foreign = hooks::find_foreign_speakers(&paths.claude_settings)?;
     if !foreign.is_empty() {
         for h in &foreign {
-            p.info(&format!(
+            p.warn(&format!(
                 "Found another speaker ({}): {}",
                 h.event, h.command
             ));
@@ -101,31 +104,35 @@ pub fn run_setup_with(
             true,
         ) {
             hooks::remove_hooks(&paths.claude_settings, &foreign)?;
-            p.info("Removed (a backup of settings.json was kept).");
+            p.ok("Removed the other speaker hooks (a backup of settings.json was kept)");
         } else {
-            p.info("Kept the other speaker hooks: replies may be read twice. `claudible doctor` will flag this.");
+            p.warn("Kept the other speaker hooks: replies may be read twice. `claudible doctor` will flag this.");
         }
     }
 
     let report = hooks::install(&paths.claude_settings, bin)?;
     if report.added.is_empty() {
-        p.info("Hooks were already installed.");
+        p.ok("Hooks already installed");
     } else {
-        p.info(&format!(
+        p.ok(&format!(
             "Added hooks to {}: {}",
             paths.claude_settings.display(),
             report.added.join(", ")
         ));
     }
 
+    p.step(3, STEPS, "Transcripts");
     if p.confirm(
         "Save a copy of each reply as a Markdown transcript? Transcripts may contain code and secrets.",
         false,
     ) {
         match crate::fsutil::create_private_dir(&cfg.archive_dir) {
-            Ok(()) => cfg.archive_enabled = true,
-            Err(e) => p.info(&format!(
-                "Warning: could not set up transcript saving, so it stays off. {}: {}. Fix the folder or choose another with `claudible config set archive_dir /path`, then run `claudible config set archive_enabled true`. (On macOS, ~/Documents may need a privacy permission for your terminal app.)",
+            Ok(()) => {
+                cfg.archive_enabled = true;
+                p.ok(&format!("Transcripts go to {}", cfg.archive_dir.display()));
+            }
+            Err(e) => p.warn(&format!(
+                "could not set up transcript saving, so it stays off. {}: {}. Fix the folder or choose another with `claudible config set archive_dir /path`, then run `claudible config set archive_enabled true`. (On macOS, ~/Documents may need a privacy permission for your terminal app.)",
                 e.what, e.why
             )),
         }
@@ -133,26 +140,58 @@ pub fn run_setup_with(
 
     cfg.save(paths)?;
 
-    let mut login = "skipped";
+    p.step(4, STEPS, "Menu bar");
+    let mut login = "off";
     if menubar && p.confirm("Start the menu-bar app at login?", true) {
         match login_item::enable(&paths.launch_agents, bin, ctl) {
-            Ok(()) => login = "on",
+            Ok(()) => {
+                login = "on";
+                p.ok("The menu-bar app starts at login (and is starting now)");
+            }
             Err(e) => {
                 login = "NOT enabled";
-                p.info(&format!(
-                    "Warning: could not enable the login item. {}: {}. {}",
+                p.warn(&format!(
+                    "could not enable the login item. {}: {}. {}",
                     e.what, e.why, e.fix
                 ));
             }
         }
     }
 
-    p.info(&format!(
-        "Done. Hooks: installed. Engine: {}. Archive: {}. Login item: {login}. Run `claudible doctor` to check everything.",
-        cfg.get("engine").unwrap_or_default(),
-        if cfg.archive_enabled { "on" } else { "off" }
-    ));
-    p.info("Pick a voice: `claudible voices`. Shortcuts while the menu bar runs: stop \u{2303}\u{2325}S, repeat \u{2303}\u{2325}R, mute \u{2303}\u{2325}M (change with `claudible config`).");
+    let engine = match cfg.engine {
+        EngineKind::Say => match &cfg.voice {
+            Some(v) => format!("System voice ({v})"),
+            None => "System voice".to_string(),
+        },
+        EngineKind::Kokoro if models::is_installed(paths) => format!(
+            "Kokoro ({})",
+            crate::menubar::voices::kokoro_label(&cfg.kokoro_voice)
+        ),
+        EngineKind::Kokoro => "Kokoro, not downloaded yet (system voice meanwhile)".to_string(),
+    };
+    let archive = if cfg.archive_enabled {
+        format!("on, {}", cfg.archive_dir.display())
+    } else {
+        "off".to_string()
+    };
+    p.summary(
+        &[
+            ("Engine", engine),
+            ("Hooks", "installed".to_string()),
+            ("Transcripts", archive),
+            ("Login item", login.to_string()),
+            (
+                "Shortcuts",
+                "\u{2303}\u{2325}S stop  \u{2303}\u{2325}R repeat  \u{2303}\u{2325}M mute"
+                    .to_string(),
+            ),
+        ],
+        &[
+            ("claudible say-test", "hear it now"),
+            ("claudible voices", "pick a voice"),
+            ("claudible doctor", "check everything"),
+        ],
+    );
     Ok(())
 }
 
@@ -161,25 +200,30 @@ pub fn run_setup_with(
 fn offer_download(p: &dyn Prompter, paths: &Paths, installer: &dyn ModelInstaller) {
     const RETRY: &str = "You can install it later with `claudible kokoro install`.";
     if models::is_installed(paths) {
-        p.info("The Kokoro voice is already downloaded.");
+        p.ok("The Kokoro voice is already downloaded");
         return;
     }
     if !p.confirm("Download the Kokoro voice now (about 350 MB)?", true) {
-        p.info(&format!("Skipped the download. {RETRY}"));
+        p.warn(&format!("Skipped the download. {RETRY}"));
         return;
     }
-    let mut next_pct = 10;
+    let mut last = None;
     let mut progress = |done: u64, total: u64| {
-        let pct = (done * 100).checked_div(total).unwrap_or(100);
-        if pct >= next_pct {
-            p.info(&format!("Downloading the Kokoro voice: {pct}%"));
-            next_pct = (pct / 10 + 1) * 10;
+        let pct = (done * 100).checked_div(total).unwrap_or(100).min(100);
+        if last != Some(pct) {
+            last = Some(pct);
+            p.progress("Downloading the Kokoro voice", pct);
         }
     };
-    match installer.install(paths, &mut progress) {
-        Ok(()) => p.info("The Kokoro voice is installed."),
-        Err(e) => p.info(&format!(
-            "Warning: the Kokoro download failed. {}: {}. {}. Setup continues and the system voice is used meanwhile. {RETRY}",
+    let result = installer.install(paths, &mut progress);
+    if last.is_some_and(|l| l < 100) {
+        // End the unfinished progress line before the next message.
+        p.info("");
+    }
+    match result {
+        Ok(()) => p.ok("The Kokoro voice is installed"),
+        Err(e) => p.warn(&format!(
+            "the Kokoro download failed. {}: {}. {}. Setup continues and the system voice is used meanwhile. {RETRY}",
             e.what, e.why, e.fix
         )),
     }

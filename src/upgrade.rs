@@ -67,11 +67,13 @@ pub fn parse_versions(json: &str) -> Option<(Option<String>, Option<String>)> {
 }
 
 fn net_err(e: impl std::fmt::Display) -> ClaudibleError {
-    ClaudibleError::new(
-        "Can't check crates.io for a newer claudible",
-        e.to_string(),
-        "Check your network connection and try again",
-    )
+    let why = e.to_string();
+    let fix = if crate::models::is_cert_error(&why) {
+        "Your network presented a certificate this Mac does not trust (common on work networks). Upgrade with cargo directly, which uses the macOS keychain: cargo install claudible --version <new version> --locked (see https://crates.io/crates/claudible)"
+    } else {
+        "Check your network connection (HTTPS_PROXY is honoured) and try again"
+    };
+    ClaudibleError::new("Can't check crates.io for a newer claudible", why, fix)
 }
 
 /// Ask crates.io for the latest versions.
@@ -263,6 +265,16 @@ mod tests {
                 home
             ),
             InstallKind::Other
+        );
+    }
+
+    #[test]
+    fn certificate_errors_point_to_cargo() {
+        let e = net_err("Connection Failed: tls connection init failed: invalid peer certificate: UnknownIssuer");
+        assert!(
+            e.fix.contains("cargo install claudible --version"),
+            "{}",
+            e.fix
         );
     }
 
