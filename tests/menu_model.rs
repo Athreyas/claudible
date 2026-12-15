@@ -1,7 +1,8 @@
 use claudible::config::{EngineKind, ReadMode, Speed};
 use claudible::menubar::actions::Action;
 use claudible::menubar::model::{build, Item, MenuState};
-use claudible::menubar::voices::parse_say_voices;
+use claudible::menubar::voices::{is_english_kokoro, is_novelty, parse_say_voices};
+use claudible::shortcuts::Shortcuts;
 
 fn state() -> MenuState {
     MenuState::default()
@@ -169,4 +170,41 @@ fn menu_state_equality_prevents_rebuilds() {
     c.last_reply_exists = true;
     assert_ne!(a, c);
     assert_eq!(build(&a), build(&state()));
+}
+
+#[test]
+fn shortcuts_show_on_mute_stop_and_repeat_only() {
+    let mut s = state();
+    s.shortcuts = Shortcuts::from_config("ctrl+alt+s", "ctrl+alt+r", "off");
+    let m = build(&s);
+    assert_eq!(
+        m.entry("Stop current reading").unwrap().shortcut.as_deref(),
+        Some("ctrl+alt+s")
+    );
+    assert_eq!(
+        m.entry("Repeat last reply").unwrap().shortcut.as_deref(),
+        Some("ctrl+alt+r")
+    );
+    assert_eq!(m.entry("Mute voice").unwrap().shortcut, None);
+    assert_eq!(m.entry("Test voice").unwrap().shortcut, None);
+}
+
+#[test]
+fn selected_voice_stays_listed_even_when_filtered_out() {
+    let mut s = state();
+    s.voices = vec!["System default".into(), "Daniel".into()];
+    s.selected_voice = Some("Zarvox".into());
+    let m = build(&s);
+    assert_eq!(
+        checked(m.submenu("Voice").unwrap()),
+        vec!["Zarvox".to_string()]
+    );
+}
+
+#[test]
+fn voice_filters() {
+    assert!(is_novelty("Bubbles") && is_novelty("Zarvox"));
+    assert!(!is_novelty("Daniel") && !is_novelty("Samantha (English (US))"));
+    assert!(is_english_kokoro("af_heart") && is_english_kokoro("bm_george"));
+    assert!(!is_english_kokoro("jf_alpha") && !is_english_kokoro("zf_xiaobei"));
 }

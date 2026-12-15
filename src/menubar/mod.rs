@@ -6,12 +6,16 @@ pub mod lock;
 pub mod model;
 pub mod voices;
 
+use crate::log::log;
 use crate::login_item::RealLaunchCtl;
 use crate::models::RealInstaller;
-use crate::notify::OsascriptNotifier;
+use crate::notify::{Notifier, OsascriptNotifier};
 use crate::paths::Paths;
+use crate::shortcuts::{pretty, Shortcuts};
 use crate::{ClaudibleError, Result};
 use actions::{Action, ActionCtx, RealSpawner};
+use global_hotkey::hotkey::HotKey;
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use model::{build, Item, MenuModel, MenuState};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,6 +25,7 @@ use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 #[cfg(target_os = "macos")]
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+use tray_icon::menu::accelerator::Accelerator;
 use tray_icon::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
 };
@@ -37,6 +42,8 @@ enum Ev {
     /// New state; `force` rebuilds even if equal (after a click, so check
     /// marks that macOS toggled itself are put back).
     State(Box<MenuState>, bool),
+    /// A global shortcut was pressed (hotkey id).
+    Hotkey(u32),
     Quit,
 }
 
@@ -52,13 +59,18 @@ fn make_item(item: &Item, ids: &mut HashMap<MenuId, Action>) -> Box<dyn IsMenuIt
     match item {
         Item::Separator => Box::new(PredefinedMenuItem::separator()),
         Item::Entry(e) => {
+            // Shown beside the label; the global hotkey does the real work.
+            let accel = e
+                .shortcut
+                .as_deref()
+                .and_then(|s| s.parse::<Accelerator>().ok());
             let (id, boxed): (MenuId, Box<dyn IsMenuItem>) = match e.checked {
                 Some(c) => {
-                    let i = CheckMenuItem::new(&e.label, e.enabled, c, None);
+                    let i = CheckMenuItem::new(&e.label, e.enabled, c, accel);
                     (i.id().clone(), Box::new(i))
                 }
                 None => {
-                    let i = MenuItem::new(&e.label, e.enabled, None);
+                    let i = MenuItem::new(&e.label, e.enabled, accel);
                     (i.id().clone(), Box::new(i))
                 }
             };
@@ -122,6 +134,72 @@ fn spawn_poller(paths: Paths, cache: Cache, proxy: Proxy, mut last: MenuState) {
     });
 }
 
+/// Global shortcuts. Registered on the main thread; re-registered whenever
+/// the configured set changes.
+struct Hotkeys {
+    mgr: Option<GlobalHotKeyManager>,
+    active: Vec<HotKey>,
+    actions: HashMap<u32, Action>,
+    current: Option<Shortcuts>,
+}
+
+impl Hotkeys {
+    fn new(paths: &Paths) -> Hotkeys {
+        let mgr = GlobalHotKeyManager::new()
+            .map_err(|e| log(paths, &format!("keyboard shortcuts unavailable: {e}")))
+            .ok();
+        Hotkeys {
+            mgr,
+            active: Vec::new(),
+            actions: HashMap::new(),
+            current: None,
+        }
+    }
+
+    /// Register `wanted`, replacing the previous set. Shortcuts another app
+    /// already holds are skipped, logged and (unless `quiet`) notified.
+    fn apply(&mut self, wanted: &Shortcuts, paths: &Paths, quiet: bool) {
+        if self.current.as_ref() == Some(wanted) {
+            return;
+        }
+        self.current = Some(wanted.clone());
+        let Some(mgr) = &self.mgr else { return };
+        let _ = mgr.unregister_all(&self.active);
+        self.active.clear();
+        self.actions.clear();
+        let mut failed = Vec::new();
+        for (sc, action) in [
+            (&wanted.stop, Action::StopReading),
+            (&wanted.repeat, Action::RepeatLast),
+            (&wanted.mute, Action::ToggleMute),
+        ] {
+            let Some(text) = sc else { continue };
+            let Ok(hk) = text.parse::<HotKey>() else {
+                continue;
+            };
+            match mgr.register(hk) {
+                Ok(()) => {
+                    self.actions.insert(hk.id(), action);
+                    self.active.push(hk);
+                }
+                Err(e) => {
+                    log(paths, &format!("can't register shortcut {text}: {e}"));
+                    failed.push(pretty(text));
+                }
+            }
+        }
+        if !failed.is_empty() && !quiet {
+            OsascriptNotifier.notify(
+                "claudible",
+                &format!(
+                    "Shortcut {} is in use by another app. Change it with `claudible config set shortcut_stop|shortcut_repeat|shortcut_mute <keys>`.",
+                    failed.join(", ")
+                ),
+            );
+        }
+    }
+}
+
 fn fatal(e: &ClaudibleError) -> ! {
     eprintln!("Error: {}\n  Why: {}\n  Fix: {}", e.what, e.why, e.fix);
     std::process::exit(1);
@@ -167,6 +245,12 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
         MenuEvent::set_event_handler(Some(Arc::new(move |e| {
             let _ = p.send_event(Ev::Menu(e));
         })));
+        let p = proxy.clone();
+        GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
+            if e.state() == HotKeyState::Pressed {
+                let _ = p.send_event(Ev::Hotkey(e.id()));
+            }
+        }));
     }
     spawn_poller(paths.clone(), cache.clone(), proxy.clone(), initial.clone());
     if selftest {
@@ -182,6 +266,7 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
 
     let (paths, bin): (Paths, PathBuf) = (paths.clone(), bin.to_path_buf());
     let mut tray: Option<TrayIcon> = None;
+    let mut hotkeys: Option<Hotkeys> = None;
     let mut ids: HashMap<MenuId, Action> = HashMap::new();
     let mut current = initial;
     event_loop.run(move |event, _, flow| {
@@ -196,6 +281,9 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
                     Ok(t) => tray = Some(t),
                     Err(e) => fatal(&e),
                 }
+                let mut hk = Hotkeys::new(&paths);
+                hk.apply(&current.shortcuts, &paths, selftest);
+                hotkeys = Some(hk);
             }
             Event::UserEvent(Ev::State(state, force)) => {
                 if force || *state != current {
@@ -208,6 +296,14 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
                         let _ = t.set_tooltip(Some(&model.tooltip));
                         t.set_menu(Some(Box::new(menu)));
                     }
+                    if let Some(hk) = &mut hotkeys {
+                        hk.apply(&current.shortcuts, &paths, selftest);
+                    }
+                }
+            }
+            Event::UserEvent(Ev::Hotkey(id)) => {
+                if let Some(a) = hotkeys.as_ref().and_then(|h| h.actions.get(&id)) {
+                    dispatch(a.clone(), &paths, &bin, &proxy, &cache);
                 }
             }
             Event::UserEvent(Ev::Tray(TrayIconEvent::Click {

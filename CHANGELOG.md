@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `claudible voices`: lists the voices for the current engine (or `--engine kokoro`), marks the current one; `--all` includes sound-effect and non-English voices.
+- `claudible say-test --voice <name>`: hear a voice without changing the config.
+- Global keyboard shortcuts while the menu-bar app runs: stop (⌃⌥S), repeat last reply (⌃⌥R), mute/unmute (⌃⌥M). Configurable with `shortcut_stop`, `shortcut_repeat`, `shortcut_mute` (`off` disables). Shown beside the menu items.
+
+### Changed
+
+- The Voice submenu leaves out sound-effect voices (Bells, Bubbles, Zarvox...) and non-English Kokoro voices.
+- `setup` ends by pointing at `claudible voices` and the shortcuts.
+
 ## [0.1.0-rc.1] - 2026-12-14
 
 First release candidate. It is published as a pre-release, so it installs only when asked for by version (`cargo install claudible --version 0.1.0-rc.1`).

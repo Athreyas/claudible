@@ -8,6 +8,59 @@ use std::process::Command;
 
 pub const SYSTEM_DEFAULT: &str = "System default";
 
+/// macOS sound-effect voices (singing, bells, robots). Useless for reading
+/// replies, so lists hide them unless asked for everything.
+pub const NOVELTY: [&str; 15] = [
+    "Albert",
+    "Bad News",
+    "Bahh",
+    "Bells",
+    "Boing",
+    "Bubbles",
+    "Cellos",
+    "Good News",
+    "Jester",
+    "Organ",
+    "Superstar",
+    "Trinoids",
+    "Whisper",
+    "Wobble",
+    "Zarvox",
+];
+
+pub fn is_novelty(name: &str) -> bool {
+    NOVELTY.contains(&name)
+}
+
+/// Kokoro names start with a language letter and a gender letter: `a` is
+/// American English and `b` British English (`af_heart`, `bm_george`).
+/// Replies are English, so other languages are hidden unless asked for.
+pub fn is_english_kokoro(name: &str) -> bool {
+    ["af_", "am_", "bf_", "bm_"]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
+/// Speaking voices for `say`: English, novelty voices dropped unless `all`.
+pub fn say_voices(all: bool) -> Vec<String> {
+    system_voices()
+        .into_iter()
+        .filter(|v| all || !is_novelty(v))
+        .collect()
+}
+
+/// Kokoro voices from the downloaded voices file (empty if not installed),
+/// English only unless `all`.
+pub fn kokoro_voices(paths: &Paths, all: bool) -> Vec<String> {
+    list_voices(&ModelFiles {
+        model: paths.models_dir.join(models::PINNED[0].name),
+        voices: paths.models_dir.join(models::PINNED[1].name),
+    })
+    .into_iter()
+    .filter(|v| all || is_english_kokoro(v))
+    .collect()
+}
+
 /// English voice names from the output of `say -v ?`, in order, deduplicated.
 /// Lines look like `Eddy (English (US))  en_US    # Hello!`; odd lines are skipped.
 pub fn parse_say_voices(out: &str) -> Vec<String> {
@@ -54,13 +107,10 @@ impl VoiceCache {
             self.voices = match engine {
                 EngineKind::Say => {
                     let mut v = vec![SYSTEM_DEFAULT.to_string()];
-                    v.extend(system_voices());
+                    v.extend(say_voices(false));
                     v
                 }
-                EngineKind::Kokoro if installed => list_voices(&ModelFiles {
-                    model: paths.models_dir.join(models::PINNED[0].name),
-                    voices: paths.models_dir.join(models::PINNED[1].name),
-                }),
+                EngineKind::Kokoro if installed => kokoro_voices(paths, false),
                 EngineKind::Kokoro => Vec::new(),
             };
             self.key = Some((engine, installed));

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 const KEYS: &str = "engine, voice, speed, read_mode, summary_sentences, code_notice, \
-archive_enabled, archive_dir, kokoro_voice";
+archive_enabled, archive_dir, kokoro_voice, shortcut_stop, shortcut_repeat, shortcut_mute";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -32,7 +32,7 @@ pub enum EngineKind {
 }
 
 impl EngineKind {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             EngineKind::Say => "say",
             EngineKind::Kokoro => "kokoro",
@@ -94,6 +94,10 @@ pub struct Config {
     #[serde(skip_serializing_if = "is_unset")]
     pub archive_dir: PathBuf,
     pub kokoro_voice: String,
+    /// Global shortcuts (menu-bar app only): canonical text or "off".
+    pub shortcut_stop: String,
+    pub shortcut_repeat: String,
+    pub shortcut_mute: String,
 }
 
 impl Default for Config {
@@ -111,6 +115,9 @@ impl Default for Config {
             archive_enabled: false,
             archive_dir: PathBuf::new(),
             kokoro_voice: "af_heart".to_string(),
+            shortcut_stop: crate::shortcuts::DEFAULT_STOP.to_string(),
+            shortcut_repeat: crate::shortcuts::DEFAULT_REPEAT.to_string(),
+            shortcut_mute: crate::shortcuts::DEFAULT_MUTE.to_string(),
         }
     }
 }
@@ -245,6 +252,9 @@ impl Config {
             "archive_enabled" => self.archive_enabled.to_string(),
             "archive_dir" => self.archive_dir.display().to_string(),
             "kokoro_voice" => self.kokoro_voice.clone(),
+            "shortcut_stop" => self.shortcut_stop.clone(),
+            "shortcut_repeat" => self.shortcut_repeat.clone(),
+            "shortcut_mute" => self.shortcut_mute.clone(),
             _ => return None,
         })
     }
@@ -303,6 +313,29 @@ impl Config {
                     ));
                 }
                 self.kokoro_voice = value.to_string();
+            }
+            "shortcut_stop" | "shortcut_repeat" | "shortcut_mute" => {
+                let v = crate::shortcuts::parse(value)?
+                    .unwrap_or_else(|| crate::shortcuts::OFF.to_string());
+                let taken = [
+                    ("shortcut_stop", &self.shortcut_stop),
+                    ("shortcut_repeat", &self.shortcut_repeat),
+                    ("shortcut_mute", &self.shortcut_mute),
+                ]
+                .into_iter()
+                .find(|(k, cur)| *k != key && v != crate::shortcuts::OFF && **cur == v);
+                if let Some((other, _)) = taken {
+                    return Err(ClaudibleError::new(
+                        format!("Can't use {v} for {key}"),
+                        format!("{other} already uses it"),
+                        format!("Pick another shortcut, or first run `claudible config set {other} off`"),
+                    ));
+                }
+                match key {
+                    "shortcut_stop" => self.shortcut_stop = v,
+                    "shortcut_repeat" => self.shortcut_repeat = v,
+                    _ => self.shortcut_mute = v,
+                }
             }
             _ => {
                 return Err(ClaudibleError::new(
@@ -471,5 +504,27 @@ mod tests {
         std::fs::write(&paths.config_file, "speed = [").unwrap();
         let e = Config::load(&paths).unwrap_err();
         assert!(!e.fix.is_empty());
+    }
+
+    #[test]
+    fn shortcuts_default_normalise_disable_and_reject_duplicates() {
+        let mut c = Config::default();
+        assert_eq!(c.get("shortcut_stop").as_deref(), Some("ctrl+alt+s"));
+        c.set("shortcut_stop", "Option+Ctrl+K", h()).unwrap();
+        assert_eq!(c.shortcut_stop, "ctrl+alt+k");
+        c.set("shortcut_mute", "off", h()).unwrap();
+        assert_eq!(c.shortcut_mute, "off");
+        let e = c.set("shortcut_repeat", "ctrl+alt+k", h()).unwrap_err();
+        assert!(e.why.contains("shortcut_stop"));
+        assert_eq!(c.shortcut_repeat, "ctrl+alt+r");
+        assert!(c.set("shortcut_repeat", "shift+k", h()).is_err());
+        // Two disabled shortcuts never collide.
+        c.set("shortcut_repeat", "off", h()).unwrap();
+    }
+
+    #[test]
+    fn old_config_without_shortcuts_gets_defaults() {
+        let c: Config = toml::from_str("engine = \"say\"\n").unwrap();
+        assert_eq!(c.shortcut_repeat, "ctrl+alt+r");
     }
 }

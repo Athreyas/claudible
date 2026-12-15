@@ -15,6 +15,7 @@ pub mod notify;
 pub mod paths;
 pub mod prompt;
 pub mod setup;
+pub mod shortcuts;
 pub mod speech;
 pub mod transcript;
 pub mod uninstall;
