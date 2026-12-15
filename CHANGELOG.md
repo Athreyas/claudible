@@ -15,6 +15,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The Voice submenu leaves out sound-effect voices (Bells, Bubbles, Zarvox...) and non-English Kokoro voices.
+- Kokoro voices have readable names ("Heart (American woman)"), the most natural nine first and the rest under "More voices".
+
+### Fixed
+
+- With Kokoro selected but not downloaded, the Voice submenu was an empty "No voices found". It now offers the download and previews the voices, and the tooltip says the system voice is used meanwhile.
 - `setup` ends by pointing at `claudible voices` and the shortcuts.
 
 ## [0.1.0-rc.1] - 2026-12-14

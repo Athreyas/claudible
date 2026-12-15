@@ -156,7 +156,9 @@ claudible say-test --voice "Daniel"        # hear one without changing anything
 claudible config set voice "Daniel"        # choose it (Kokoro: config set kokoro_voice am_adam)
 ```
 
-`claudible voices --engine kokoro` lists Kokoro voices once the model is downloaded. Sound-effect voices (Bells, Bubbles, Zarvox...) and non-English Kokoro voices are hidden; `--all` shows them. More and higher-quality system voices can be added in System Settings > Accessibility > Spoken Content > System voice > Manage Voices.
+**For a natural, human-sounding voice, use Kokoro.** `claudible voices --engine kokoro` lists its English voices with the most natural first (Heart, Bella, Nicole, Emma, Michael, Fenrir, Puck, George, Fable, following the grades in the Kokoro model card); the rest are under "More voices" in the menu. Before the model is downloaded, the menu's Voice submenu offers the download and previews these names, and the system voice is used meanwhile. Try one with `claudible say-test --voice bm_george` even while the system voice is active.
+
+Sound-effect voices (Bells, Bubbles, Zarvox...) and non-English Kokoro voices are hidden; `--all` shows them. Better system voices (Premium and Enhanced) can be added in System Settings > Accessibility > Spoken Content > System voice > Manage Voices.
 
 <a id="keyboard-shortcuts"></a>
 

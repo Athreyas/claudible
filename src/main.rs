@@ -228,6 +228,10 @@ fn repeat(paths: &Paths) {
 fn say_test(paths: &Paths, voice: Option<String>) {
     let mut cfg = config_or_defaults(paths);
     if let Some(v) = voice {
+        // A Kokoro voice name (af_heart) tries Kokoro even if `say` is active.
+        if voices::kokoro_label(&v) != v || voices::KOKORO_ENGLISH.contains(&v.as_str()) {
+            cfg.engine = EngineKind::Kokoro;
+        }
         match cfg.engine {
             EngineKind::Say => cfg.voice = (v != "none" && v != SYSTEM_DEFAULT).then_some(v),
             EngineKind::Kokoro => cfg.kokoro_voice = v,
@@ -243,52 +247,67 @@ fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
         Some(_) => EngineKind::Say,
         None => cfg.engine,
     };
-    let (key, current, list) = match engine {
+    let key = match engine {
         EngineKind::Say => {
-            let mut list = vec![SYSTEM_DEFAULT.to_string()];
-            list.extend(voices::say_voices(all));
-            let cur = cfg
+            let current = cfg
                 .voice
                 .clone()
                 .unwrap_or_else(|| SYSTEM_DEFAULT.to_string());
-            ("voice", cur, list)
+            let mut list = vec![SYSTEM_DEFAULT.to_string()];
+            list.extend(voices::say_voices(all));
+            println!("System voices (* = current):");
+            for v in &list {
+                println!("  {} {v}", if *v == current { "*" } else { " " });
+            }
+            if !all {
+                println!("\nSound-effect voices are hidden; add --all to see them.");
+            }
+            println!("For a more natural voice, use Kokoro: `claudible voices --engine kokoro`.");
+            println!("Better system voices (Premium/Enhanced): System Settings > Accessibility > Spoken Content > System voice > Manage Voices.");
+            "voice"
         }
         EngineKind::Kokoro => {
-            if !claudible::models::is_installed(paths) {
-                println!("The Kokoro voice isn't downloaded yet. Run `claudible kokoro install`, then `claudible voices --engine kokoro`.");
-                return;
+            let installed = claudible::models::is_installed(paths);
+            let list = if installed {
+                voices::kokoro_voices(paths, all)
+            } else {
+                voices::KOKORO_ENGLISH
+                    .iter()
+                    .map(|v| v.to_string())
+                    .collect()
+            };
+            let (rec, rest) = voices::kokoro_split(&list);
+            let row = |v: &String| {
+                let mark = if *v == cfg.kokoro_voice { "*" } else { " " };
+                println!("  {mark} {v:<12} {}", voices::kokoro_label(v));
+            };
+            if !installed {
+                println!(
+                    "The Kokoro voice isn't downloaded yet, so the system voice is used meanwhile."
+                );
+                println!("Download it (about 350 MB, needs `brew install espeak-ng`): claudible kokoro install\n");
             }
-            (
-                "kokoro_voice",
-                cfg.kokoro_voice.clone(),
-                voices::kokoro_voices(paths, all),
-            )
+            println!("Kokoro voices, most natural first (* = current):");
+            rec.iter().for_each(row);
+            if !rest.is_empty() {
+                println!("  More:");
+                rest.iter().for_each(row);
+            }
+            if installed && !all {
+                println!("\nOther-language voices are hidden; add --all to see them.");
+            }
+            "kokoro_voice"
         }
     };
-    let name = if engine == EngineKind::Say {
-        "System"
-    } else {
-        "Kokoro"
-    };
-    println!("{name} voices (* = current):");
-    for v in &list {
-        println!("  {} {v}", if *v == current { "*" } else { " " });
-    }
-    if !all {
-        println!("\nSound-effect and other-language voices are hidden; add --all to see them.");
-    }
     if engine != cfg.engine {
         println!(
-            "Note: the active engine is {}. Switch with `claudible config set engine {}`.",
+            "\nNote: the active engine is {}. Switch with `claudible config set engine {}`.",
             cfg.engine.as_str(),
             engine.as_str()
         );
     }
-    println!("Hear one:   claudible say-test --voice \"<name>\"");
+    println!("\nHear one:   claudible say-test --voice \"<name>\"");
     println!("Choose one: claudible config set {key} \"<name>\"");
-    if engine == EngineKind::Say {
-        println!("More voices: System Settings > Accessibility > Spoken Content > System voice > Manage Voices.");
-    }
 }
 
 fn speak() {

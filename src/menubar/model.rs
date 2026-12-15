@@ -1,6 +1,6 @@
 //! Pure menu model: what the menu looks like for a given state. No UI types.
 use super::actions::Action;
-use super::voices::{VoiceCache, SYSTEM_DEFAULT};
+use super::voices::{kokoro_label, kokoro_split, VoiceCache, KOKORO_RECOMMENDED, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
 use crate::paths::Paths;
 use crate::shortcuts::Shortcuts;
@@ -154,15 +154,42 @@ fn submenu(label: &str, items: Vec<Item>) -> Item {
     }
 }
 
-fn voice_items(s: &MenuState) -> Vec<Item> {
-    if s.voices.is_empty() {
-        return vec![Item::Entry(Entry {
-            label: "No voices found".to_string(),
-            enabled: false,
-            checked: None,
-            action: Action::SetVoice(String::new()),
-            shortcut: None,
-        })];
+fn disabled(label: &str) -> Item {
+    Item::Entry(Entry {
+        label: label.to_string(),
+        enabled: false,
+        checked: None,
+        action: Action::SetVoice(String::new()),
+        shortcut: None,
+    })
+}
+
+fn voice_check(s: &MenuState, name: &str, label: &str) -> Item {
+    let selected = match (&s.selected_voice, name) {
+        (None, SYSTEM_DEFAULT) => true,
+        (Some(sel), n) => sel == n,
+        _ => false,
+    };
+    check(label, selected, Action::SetVoice(name.to_string()))
+}
+
+fn kokoro_voice_items(s: &MenuState) -> Vec<Item> {
+    if !s.model_installed {
+        // Show what the download brings instead of an empty list.
+        let mut items = vec![
+            entry(
+                "Download Kokoro voice\u{2026} (about 350 MB)",
+                Action::DownloadKokoro,
+            ),
+            Item::Separator,
+            disabled("After the download:"),
+        ];
+        items.extend(
+            KOKORO_RECOMMENDED
+                .iter()
+                .map(|v| disabled(&kokoro_label(v))),
+        );
+        return items;
     }
     let mut voices = s.voices.clone();
     if let Some(sel) = &s.selected_voice {
@@ -170,17 +197,42 @@ fn voice_items(s: &MenuState) -> Vec<Item> {
             voices.push(sel.clone());
         }
     }
-    voices
+    let (rec, rest) = kokoro_split(&voices);
+    let mut items: Vec<Item> = rec
         .iter()
-        .map(|v| {
-            let selected = match (&s.selected_voice, v.as_str()) {
-                (None, SYSTEM_DEFAULT) => true,
-                (Some(sel), name) => sel == name,
-                _ => false,
-            };
-            check(v, selected, Action::SetVoice(v.clone()))
-        })
-        .collect()
+        .map(|v| voice_check(s, v, &kokoro_label(v)))
+        .collect();
+    if !rest.is_empty() {
+        if !items.is_empty() {
+            items.push(Item::Separator);
+        }
+        items.push(submenu(
+            "More voices",
+            rest.iter()
+                .map(|v| voice_check(s, v, &kokoro_label(v)))
+                .collect(),
+        ));
+    }
+    if items.is_empty() {
+        items.push(disabled("No voices found"));
+    }
+    items
+}
+
+fn voice_items(s: &MenuState) -> Vec<Item> {
+    if s.engine == EngineKind::Kokoro {
+        return kokoro_voice_items(s);
+    }
+    if s.voices.is_empty() {
+        return vec![disabled("No voices found")];
+    }
+    let mut voices = s.voices.clone();
+    if let Some(sel) = &s.selected_voice {
+        if !voices.contains(sel) {
+            voices.push(sel.clone());
+        }
+    }
+    voices.iter().map(|v| voice_check(s, v, v)).collect()
 }
 
 fn engine_items(s: &MenuState) -> Vec<Item> {
@@ -210,7 +262,8 @@ fn engine_items(s: &MenuState) -> Vec<Item> {
 fn tooltip(s: &MenuState) -> String {
     let engine = match s.engine {
         EngineKind::Say => "system voice",
-        EngineKind::Kokoro => "Kokoro voice",
+        EngineKind::Kokoro if s.model_installed => "Kokoro voice",
+        EngineKind::Kokoro => "Kokoro not downloaded, using the system voice",
     };
     if s.muted {
         format!("claudible: muted ({engine})")

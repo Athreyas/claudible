@@ -41,6 +41,93 @@ pub fn is_english_kokoro(name: &str) -> bool {
         .any(|p| name.starts_with(p))
 }
 
+/// The English voices inside the pinned `voices-v1.0.bin` (its SHA-256 is
+/// checked at download), so the menu can show them before the download.
+pub const KOKORO_ENGLISH: [&str; 28] = [
+    "af_alloy",
+    "af_aoede",
+    "af_bella",
+    "af_heart",
+    "af_jessica",
+    "af_kore",
+    "af_nicole",
+    "af_nova",
+    "af_river",
+    "af_sarah",
+    "af_sky",
+    "am_adam",
+    "am_echo",
+    "am_eric",
+    "am_fenrir",
+    "am_liam",
+    "am_michael",
+    "am_onyx",
+    "am_puck",
+    "am_santa",
+    "bf_alice",
+    "bf_emma",
+    "bf_isabella",
+    "bf_lily",
+    "bm_daniel",
+    "bm_fable",
+    "bm_george",
+    "bm_lewis",
+];
+
+/// The most natural-sounding English Kokoro voices, best first, following
+/// the quality grades in the Kokoro model card (VOICES.md).
+pub const KOKORO_RECOMMENDED: [&str; 9] = [
+    "af_heart",
+    "af_bella",
+    "af_nicole",
+    "bf_emma",
+    "am_michael",
+    "am_fenrir",
+    "am_puck",
+    "bm_george",
+    "bm_fable",
+];
+
+/// Friendly label: `af_heart` -> `Heart (American woman)`. Other names are
+/// returned unchanged.
+pub fn kokoro_label(name: &str) -> String {
+    let mut chars = name.chars();
+    let (Some(lang), Some(sex), Some('_')) = (chars.next(), chars.next(), chars.next()) else {
+        return name.to_string();
+    };
+    let accent = match lang {
+        'a' => "American",
+        'b' => "British",
+        _ => return name.to_string(),
+    };
+    let who = match sex {
+        'f' => "woman",
+        'm' => "man",
+        _ => return name.to_string(),
+    };
+    let rest: String = chars.collect();
+    let mut first = rest.chars();
+    let Some(c) = first.next() else {
+        return name.to_string();
+    };
+    format!("{}{} ({accent} {who})", c.to_uppercase(), first.as_str())
+}
+
+/// Split Kokoro voices into (recommended, in quality order; the rest, as given).
+pub fn kokoro_split(voices: &[String]) -> (Vec<String>, Vec<String>) {
+    let rec: Vec<String> = KOKORO_RECOMMENDED
+        .iter()
+        .filter(|r| voices.iter().any(|v| v == *r))
+        .map(|r| r.to_string())
+        .collect();
+    let rest = voices
+        .iter()
+        .filter(|v| !rec.contains(v))
+        .cloned()
+        .collect();
+    (rec, rest)
+}
+
 /// Speaking voices for `say`: English, novelty voices dropped unless `all`.
 pub fn say_voices(all: bool) -> Vec<String> {
     system_voices()
