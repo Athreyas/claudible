@@ -40,9 +40,9 @@ Notes:
 - The workflow notarizes the signed binary, but the tarball is created from that same binary, so the shipped file is the notarized one.
 - This signing and notarization path has **not been exercised yet**. Do a first release with the secrets and check the log, and check `spctl --assess --type execute -v claudible` and `codesign -dv claudible` on a downloaded copy.
 
-### Hardening TODO
+### Action pinning
 
-Third-party actions (`actions/checkout@v4`, `actions/cache@v4`) are pinned by major tag, not by full commit SHA, because the SHAs could not be verified offline when the workflows were written. Pin them to full SHAs before the first public release.
+Third-party actions are pinned to full commit SHAs with the release tag in a trailing comment (`actions/checkout` v7.0.1, `actions/cache` v6.1.0, pinned 2026-12-14). Dependabot's `github-actions` updates keep the SHA and comment in step.
 
 ## Homebrew tap
 
