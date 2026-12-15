@@ -15,7 +15,7 @@ Nothing here is automatic except what `.github/workflows/release.yml` does when 
 
 ## Release workflow and signing
 
-The workflow runs on `macos-14` (Apple Silicon). It works with no secrets: the release is then **unsigned** and says so in the job log. Brew-installed binaries are not quarantined by Gatekeeper, and `cargo install` builds locally, so unsigned releases work for those routes. Signing matters for tarballs downloaded in a browser.
+The workflow runs on `macos-15` (Apple Silicon). It works with no secrets: the release is then **unsigned** and says so in the job log. Brew-installed binaries are not quarantined by Gatekeeper, and `cargo install` builds locally, so unsigned releases work for those routes. Signing matters for tarballs downloaded in a browser.
 
 To enable signing and notarization:
 
