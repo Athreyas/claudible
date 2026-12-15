@@ -13,8 +13,8 @@ env:
 
 jobs:
   check:
-    # macos-14 is an Apple Silicon runner. claudible v0.1 supports aarch64 macOS only.
-    runs-on: macos-14
+    # macos-15 is an Apple Silicon runner. claudible v0.1 supports aarch64 macOS only.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain
