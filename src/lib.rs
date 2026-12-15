@@ -1,0 +1,22 @@
+pub mod archive;
+pub mod clean;
+pub mod config;
+pub mod doctor;
+pub mod engine;
+pub mod error;
+pub mod fsutil;
+pub mod hooks;
+pub mod log;
+pub mod login_item;
+pub mod menubar;
+pub mod models;
+pub mod mute;
+pub mod notify;
+pub mod paths;
+pub mod prompt;
+pub mod setup;
+pub mod speech;
+pub mod transcript;
+pub mod uninstall;
+
+pub use error::{ClaudibleError, Result};

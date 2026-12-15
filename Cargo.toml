@@ -1,0 +1,45 @@
+[package]
+name = "claudible"
+version = "0.1.0-rc.1"
+edition = "2021"
+description = "Give Claude Code a voice: reads its replies aloud, skips the code, lives in your menu bar."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Athreyas/claudible"
+homepage = "https://github.com/Athreyas/claudible"
+readme = "README.md"
+keywords = ["claude", "tts", "text-to-speech", "macos", "menu-bar"]
+categories = ["command-line-utilities", "multimedia::audio"]
+# Highest rust-version declared by a dependency (sysinfo 0.40). Not verified
+# by building with that exact toolchain: only the current stable is installed.
+rust-version = "1.95"
+exclude = [
+    "/spikes/",
+    "/docs/",
+    "/.github/",
+    "/CODE_OF_CONDUCT.md",
+    "/SECURITY.md",
+    "/packaging/",
+    "/scripts/",
+    "/tests/",
+]
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+dialoguer = "0.12.1"
+hound = "3.5"
+libc = "0.2.191"
+ort = "=2.0.0-rc.15"
+regex = "1.13.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+sysinfo = "0.40.5"
+toml = "0.8"
+zip = { version = "2", default-features = false }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+tray-icon = "0.28"
+tao = "0.38"
+
+[dev-dependencies]
+tempfile = "3"
+tiny_http = "0.12.0"

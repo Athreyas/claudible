@@ -1,0 +1,139 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: aarch64-apple-darwin
+
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add "$TARGET"
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Check the tag matches Cargo.toml
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          crate="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')"
+          if [ "$version" != "$crate" ]; then
+            echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $crate" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: cargo build --release --locked --target "$TARGET"
+
+      # Signing is optional. The secrets are copied into env vars only to test
+      # whether they are set; no secret value is ever printed.
+      - name: Detect Apple signing secrets
+        env:
+          P12: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          NOTARY_ID: ${{ secrets.APPLE_ID }}
+          NOTARY_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          if [ -n "$P12" ] && [ -n "$P12_PASSWORD" ] && [ -n "$IDENTITY" ]; then
+            echo "HAS_APPLE_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "HAS_APPLE_SIGNING=false" >> "$GITHUB_ENV"
+            echo "Signing secrets not set: the release will be unsigned."
+          fi
+          if [ -n "$P12" ] && [ -n "$P12_PASSWORD" ] && [ -n "$IDENTITY" ] \
+             && [ -n "$NOTARY_ID" ] && [ -n "$NOTARY_TEAM" ] && [ -n "$NOTARY_PASSWORD" ]; then
+            echo "HAS_APPLE_NOTARY=true" >> "$GITHUB_ENV"
+          else
+            echo "HAS_APPLE_NOTARY=false" >> "$GITHUB_ENV"
+            echo "Notarization secrets not set: the release will not be notarized."
+          fi
+
+      - name: Import signing certificate
+        if: ${{ env.HAS_APPLE_SIGNING == 'true' }}
+        env:
+          P12: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/claudible-build.keychain-db"
+          keychain_password="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Sign
+        if: ${{ env.HAS_APPLE_SIGNING == 'true' }}
+        env:
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          codesign --force --options runtime --timestamp --sign "$IDENTITY" "target/$TARGET/release/claudible"
+          codesign --verify --strict --verbose=2 "target/$TARGET/release/claudible"
+
+      - name: Package
+        run: |
+          name="claudible-${VERSION}-${TARGET}"
+          mkdir -p dist
+          # Flat layout (no wrapping directory) so Homebrew finds ./claudible.
+          cp "target/$TARGET/release/claudible" LICENSE-MIT LICENSE-APACHE README.md dist/
+          tar -C dist -czf "$name.tar.gz" claudible LICENSE-MIT LICENSE-APACHE README.md
+          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          cat "$name.tar.gz.sha256"
+          echo "ASSET=$name.tar.gz" >> "$GITHUB_ENV"
+
+      # A raw command-line binary cannot be stapled; Gatekeeper checks the
+      # notarization ticket online. Notarize a zip of the binary.
+      - name: Notarize
+        if: ${{ env.HAS_APPLE_NOTARY == 'true' }}
+        env:
+          NOTARY_ID: ${{ secrets.APPLE_ID }}
+          NOTARY_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          ditto -c -k --keepParent "target/$TARGET/release/claudible" "$RUNNER_TEMP/claudible-notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/claudible-notarize.zip" \
+            --apple-id "$NOTARY_ID" --team-id "$NOTARY_TEAM" --password "$NOTARY_PASSWORD" --wait
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PRE=""
+          NOTES="See CHANGELOG.md. Apple Silicon Macs only. Install with Homebrew or download the tarball."
+          case "$GITHUB_REF_NAME" in
+            *-*)
+              PRE="--prerelease"
+              NOTES="See CHANGELOG.md. Apple Silicon Macs only. Release candidate. Install with \`cargo install claudible --version $VERSION\` or download the tarball (unsigned unless the maintainer configured signing)."
+              ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" $PRE \
+            "$ASSET" "$ASSET.sha256" \
+            --title "claudible $VERSION" \
+            --notes "$NOTES" \
+            --verify-tag

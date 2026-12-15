@@ -1,0 +1,7 @@
+{"type":"user","message":{"role":"user","content":"Hello there"}}
+this is not json at all
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Hi!"}]}}
+{"type":"assistant","message":
+
+{"type":"file-history-snapshot","snapshot":{}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Still here."}]},"futureField":42}

@@ -1,0 +1,11 @@
+[package]
+name = "tray-proto"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+tray-icon = "0.28"
+tao = "0.38"

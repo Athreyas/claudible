@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project follows [Semantic Versioning](https://semver.org/).
+
+## [0.1.0-rc.1] - Unreleased
+
+First release candidate. It is published as a pre-release, so it installs only when asked for by version (`cargo install claudible --version 0.1.0-rc.1`).
+
+### Added
+
+- `claudible speak` Stop hook: reads the last reply aloud in a detached process, so Claude Code is never blocked.
+- Text cleaning that skips fenced and indented code, command lines, inline code, file paths and tables, and reads links as their text.
+- `claudible stop` (UserPromptSubmit hook) and interrupt-not-overlap: a new reply stops the one in progress.
+- `claudible mute`, `unmute`, `toggle` and `say-test`.
+- `claudible setup`: guided, re-runnable setup that merges two hooks into `~/.claude/settings.json` with a backup, offers removal of other speaker hooks, optional transcript archive and optional login item.
+- `claudible uninstall` with `--purge` and `--restore-backup`.
+- `claudible doctor` with a fix for every failing check.
+- System voice engine (`say`) and an optional Kokoro engine (ONNX Runtime on CPU, `espeak-ng` run as a separate process), with fallback to `say` and a log line when Kokoro fails.
+- `claudible kokoro install` and `status`: checked, resumable model download (the only network use).
+- Menu-bar app (`claudible menubar`): mute, stop, repeat last reply, voice, speed, engine and read-mode pickers, code-notice and transcript toggles, test voice, start at login, doctor, about, quit.
+- `claudible config` with get/set for engine, voice, speed, read mode, summary length, code notice, archive and Kokoro voice.
+- Optional Markdown transcript archive (off by default; 0700 directories, 0600 files).
+- Packaging: crates.io metadata, Homebrew formula template, GitHub Actions CI and release workflows, acceptance script.
+
+### Known limitations
+
+- Apple Silicon Macs only.
+- Kokoro loads on every reply (hooks run in a short-lived process): about 0.75 to 0.9 s on one Apple Silicon machine (dev/test build, warm file cache). A first run after boot may be slower.
+- No icon in the menu bar? If your menu bar is full, macOS parks overflow status items off-screen (observed on macOS 26.7 with the icon placed far outside the visible display area). Quit or hide other menu-bar items or use a menu-bar manager. Speech and the hooks work without the icon; `claudible mute`, `unmute`, `toggle` and `stop` work from a terminal.
+- Only macOS 26.7 on Apple Silicon has been tested; other versions are unknown.
+- Not yet exercised: the GitHub Actions workflows, the Homebrew formula and tap (which does not exist), installing from crates.io, and signing and notarization.
+- The minimum Rust version (1.95) comes from dependency declarations and has not been tested on 1.95 itself.

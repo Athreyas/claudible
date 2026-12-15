@@ -1,0 +1,20 @@
+{
+  "model": "opus",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/opt/venv/bin/python /Users/x/.claude/speak.py", "timeout": 10 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "pkill -f speak.py; pkill -x afplay; pkill -x say; true" },
+          { "type": "command", "command": "/opt/x/log.sh" }
+        ]
+      }
+    ]
+  }
+}

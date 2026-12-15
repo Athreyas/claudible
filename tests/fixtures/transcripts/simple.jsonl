@@ -1,0 +1,5 @@
+{"type":"user","isSidechain":false,"sessionId":"s1","message":{"role":"user","content":"Please add a greeting function."}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hidden reasoning"},{"type":"text","text":"Sure, adding it now."}]}}
+{"type":"user","message":{"role":"user","content":"Thanks, now add tests."}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"First part."},{"type":"text","text":"Second part."}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"All done."}]}}

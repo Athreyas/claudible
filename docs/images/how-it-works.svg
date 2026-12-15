@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="420" viewBox="0 0 980 420" role="img" aria-labelledby="t d">
+<title id="t">How claudible works</title>
+<desc id="d">Flow: a Claude Code reply triggers the Stop hook (claudible speak), the text is cleaned to skip code, commands, paths and tables, spoken by the macOS say voice or optionally Kokoro, and played through the speakers. The UserPromptSubmit hook (claudible stop) cuts speech when you type.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7aa2f7"/></marker></defs>
+<rect width="980" height="420" rx="14" fill="#1f2335"/>
+<text x="30" y="40" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="bold" fill="#c0caf5">How claudible works</text>
+<rect x="30" y="110" width="150" height="100" rx="12" fill="#2b3048" stroke="#7aa2f7" stroke-width="2"/>
+<text x="105.0" y="142" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="bold" fill="#7aa2f7">Claude Code</text>
+<text x="105.0" y="168" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#c0caf5">finishes a reply</text>
+<line x1="184" y1="160.0" x2="211" y2="160.0" stroke="#7aa2f7" stroke-width="2" marker-end="url(#a)"/>
+<rect x="215" y="110" width="150" height="100" rx="12" fill="#2b3048" stroke="#bb9af7" stroke-width="2"/>
+<text x="290.0" y="142" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="bold" fill="#bb9af7">Stop hook</text>
+<text x="290.0" y="168" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#c0caf5">claudible speak</text>
+<line x1="369" y1="160.0" x2="396" y2="160.0" stroke="#7aa2f7" stroke-width="2" marker-end="url(#a)"/>
+<rect x="400" y="110" width="150" height="100" rx="12" fill="#2b3048" stroke="#e0af68" stroke-width="2"/>
+<text x="475.0" y="142" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="bold" fill="#e0af68">Cleaning</text>
+<text x="475.0" y="168" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#c0caf5">skips code, commands,</text>
+<text x="475.0" y="186" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#c0caf5">paths, tables</text>
+<line x1="554" y1="160.0" x2="581" y2="160.0" stroke="#7aa2f7" stroke-width="2" marker-end="url(#a)"/>
+<rect x="585" y="110" width="150" height="100" rx="12" fill="#2b3048" stroke="#9ece6a" stroke-width="2"/>
+<text x="660.0" y="142" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="bold" fill="#9ece6a">Voice</text>
+<text x="660.0" y="168" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#c0caf5">macOS say (default)</text>
+<text x="660.0" y="186" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#c0caf5">or Kokoro (optional)</text>
+<line x1="739" y1="160.0" x2="766" y2="160.0" stroke="#7aa2f7" stroke-width="2" marker-end="url(#a)"/>
+<rect x="770" y="110" width="150" height="100" rx="12" fill="#2b3048" stroke="#7dcfff" stroke-width="2"/>
+<text x="845.0" y="142" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="bold" fill="#7dcfff">Speakers</text>
+<text x="845.0" y="168" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#c0caf5">you hear the reply</text>
+<rect x="30" y="270" width="560" height="90" rx="12" fill="#2b3048" stroke="#f7768e" stroke-width="2"/>
+<text x="50" y="300" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="bold" fill="#f7768e">You type a new prompt</text>
+<text x="50" y="326" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#c0caf5">UserPromptSubmit hook runs <tspan font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#e0af68">claudible stop</tspan></text>
+<text x="50" y="346" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#c0caf5">The reading in progress is cut, so it never talks over you.</text>
+<path d="M590,315 C640,315 660.0,300 660.0,216" fill="none" stroke="#f7768e" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#a)"/>
+<text x="674.0" y="258" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#f7768e">stops speech</text>
+<text x="30" y="404" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#7f88b0">Illustration. Speech runs in a detached background process, so Claude Code is never blocked.</text>
+</svg>

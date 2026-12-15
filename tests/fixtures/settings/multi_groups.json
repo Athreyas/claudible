@@ -1,0 +1,14 @@
+{
+  "zeta": true,
+  "hooks": {
+    "Stop": [
+      { "matcher": "a", "hooks": [ { "type": "command", "command": "one.sh" } ] },
+      { "hooks": [ { "type": "command", "command": "two.sh" }, { "type": "command", "command": "three.sh" } ] },
+      { "matcher": "c", "hooks": [ { "type": "command", "command": "four.sh" } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "five.sh" } ] }
+    ]
+  },
+  "alpha": 1
+}

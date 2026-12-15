@@ -1,0 +1,302 @@
+//! What each menu item does. Pure logic over `Paths` with injected side
+//! effects (launchctl, child processes, installer, notifications) so tests
+//! never touch the real system.
+use crate::config::{Config, EngineKind, ReadMode, Speed};
+use crate::log::log;
+use crate::login_item::{self, LaunchCtl};
+use crate::models::{self, ModelInstaller};
+use crate::notify::Notifier;
+use crate::paths::Paths;
+use crate::{doctor, mute, speech, ClaudibleError, Result};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Action {
+    ToggleMute,
+    StopReading,
+    RepeatLast,
+    SetVoice(String),
+    SetSpeed(Speed),
+    SetEngine(EngineKind),
+    DownloadKokoro,
+    SetReadMode(ReadMode),
+    ToggleCodeNotice,
+    ToggleArchive,
+    TestVoice,
+    ToggleLoginItem,
+    RunDoctor,
+    About,
+    Quit,
+}
+
+/// What an applied action did (tests assert it; the loop reacts to `Quit`).
+#[derive(Clone, PartialEq, Debug)]
+pub enum Outcome {
+    /// Mute flag now has this value.
+    Muted(bool),
+    Stopped,
+    /// A child `claudible` process was started.
+    Spawned,
+    ConfigChanged,
+    ArchiveToggled(bool),
+    LoginItem(bool),
+    DownloadFinished,
+    /// The download failed; the failure was already notified.
+    DownloadFailed,
+    /// A notification summarising the doctor run / about was shown.
+    Notified,
+    Quit,
+}
+
+/// Starts a child process and does not wait for it.
+pub trait Spawner {
+    fn spawn(&self, bin: &Path, args: &[&str]) -> Result<()>;
+}
+
+pub struct RealSpawner;
+
+impl Spawner for RealSpawner {
+    fn spawn(&self, bin: &Path, args: &[&str]) -> Result<()> {
+        let mut child = Command::new(bin)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| {
+                ClaudibleError::new(
+                    format!("Can't start `claudible {}`", args.join(" ")),
+                    format!("{}: {e}", bin.display()),
+                    "Re-run `claudible setup` so the app knows where claudible is installed",
+                )
+            })?;
+        // Reap it off-thread; the child speaks on its own.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+}
+
+pub struct ActionCtx<'a> {
+    pub bin: PathBuf,
+    pub ctl: &'a dyn LaunchCtl,
+    pub spawner: &'a dyn Spawner,
+    pub installer: &'a dyn ModelInstaller,
+    pub notifier: &'a dyn Notifier,
+}
+
+const TITLE: &str = "claudible";
+
+/// Serializes every load-modify-save of the config within this process.
+static CONFIG_LOCK: Mutex<()> = Mutex::new(());
+
+/// The one way menu actions change the config: holds the lock across the whole
+/// load, modify and save so concurrent clicks never drop each other's change.
+fn update_config(paths: &Paths, f: impl FnOnce(&mut Config) -> Result<()>) -> Result<Outcome> {
+    let _guard = CONFIG_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut cfg = Config::load(paths)?;
+    f(&mut cfg)?;
+    cfg.save(paths)?;
+    Ok(Outcome::ConfigChanged)
+}
+
+static DOWNLOADING: AtomicBool = AtomicBool::new(false);
+
+/// Clears the in-progress flag when dropped, even if the download panics.
+struct DownloadGuard;
+
+impl Drop for DownloadGuard {
+    fn drop(&mut self) {
+        DOWNLOADING.store(false, Ordering::SeqCst);
+    }
+}
+
+fn kokoro_missing() -> ClaudibleError {
+    ClaudibleError::new(
+        "Can't switch to the Kokoro voice",
+        "the Kokoro model is not downloaded yet",
+        "Choose Engine > Download Kokoro voice\u{2026} in the menu first",
+    )
+}
+
+fn describe(e: &ClaudibleError) -> String {
+    format!("{}: {}. {}", e.what, e.why, e.fix)
+}
+
+/// Apply one menu action. Errors carry what/why/fix; use `run` to also
+/// notify and log them.
+pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> {
+    match action {
+        Action::ToggleMute => {
+            let now = !mute::is_muted(paths);
+            mute::set_muted(paths, now)?;
+            Ok(Outcome::Muted(now))
+        }
+        Action::StopReading => speech::stop(paths).map(|_| Outcome::Stopped),
+        Action::RepeatLast => ctx
+            .spawner
+            .spawn(&ctx.bin, &["repeat"])
+            .map(|_| Outcome::Spawned),
+        Action::TestVoice => ctx
+            .spawner
+            .spawn(&ctx.bin, &["say-test"])
+            .map(|_| Outcome::Spawned),
+        Action::SetVoice(name) => update_config(paths, |c| {
+            if c.engine == EngineKind::Kokoro {
+                c.kokoro_voice = name;
+            } else if name == super::voices::SYSTEM_DEFAULT {
+                c.voice = None;
+            } else {
+                c.voice = Some(name);
+            }
+            Ok(())
+        }),
+        Action::SetSpeed(s) => update_config(paths, |c| {
+            c.speed = s;
+            Ok(())
+        }),
+        Action::SetReadMode(m) => update_config(paths, |c| {
+            c.read_mode = m;
+            Ok(())
+        }),
+        Action::ToggleCodeNotice => update_config(paths, |c| {
+            c.code_notice = !c.code_notice;
+            Ok(())
+        }),
+        Action::SetEngine(kind) => {
+            if kind == EngineKind::Kokoro && !models::is_installed(paths) {
+                return Err(kokoro_missing());
+            }
+            update_config(paths, |c| {
+                c.engine = kind;
+                Ok(())
+            })
+        }
+        Action::ToggleArchive => toggle_archive(paths, ctx),
+        Action::ToggleLoginItem => {
+            if login_item::is_enabled(&paths.launch_agents) {
+                login_item::disable(&paths.launch_agents, ctx.ctl)?;
+                Ok(Outcome::LoginItem(false))
+            } else {
+                login_item::enable(&paths.launch_agents, &ctx.bin, ctx.ctl)?;
+                Ok(Outcome::LoginItem(true))
+            }
+        }
+        Action::DownloadKokoro => Ok(download_kokoro(paths, ctx)),
+        Action::RunDoctor => {
+            ctx.notifier.notify(TITLE, &doctor_summary(paths));
+            Ok(Outcome::Notified)
+        }
+        Action::About => {
+            ctx.notifier
+                .notify(TITLE, &format!("claudible {}", env!("CARGO_PKG_VERSION")));
+            Ok(Outcome::Notified)
+        }
+        Action::Quit => Ok(Outcome::Quit),
+    }
+}
+
+/// `apply`, turning any error into a notification and a log line.
+/// Returns `None` when the action failed.
+pub fn run(action: Action, paths: &Paths, ctx: &ActionCtx) -> Option<Outcome> {
+    match apply(action.clone(), paths, ctx) {
+        Ok(o) => Some(o),
+        Err(e) => {
+            report_error(paths, ctx.notifier, &format!("{action:?}"), &e);
+            None
+        }
+    }
+}
+
+fn report_error(paths: &Paths, notifier: &dyn Notifier, what_ran: &str, e: &ClaudibleError) {
+    let text = describe(e);
+    log(paths, &format!("menu action {what_ran} failed: {text}"));
+    notifier.notify(TITLE, &text);
+}
+
+fn toggle_archive(paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> {
+    let mut enabled_dir = None;
+    update_config(paths, |cfg| {
+        if cfg.archive_enabled {
+            cfg.archive_enabled = false;
+        } else {
+            crate::fsutil::create_private_dir(&cfg.archive_dir)?;
+            cfg.archive_enabled = true;
+            enabled_dir = Some(cfg.archive_dir.clone());
+        }
+        Ok(())
+    })?;
+    let Some(dir) = enabled_dir else {
+        return Ok(Outcome::ArchiveToggled(false));
+    };
+    ctx.notifier.notify(
+        TITLE,
+        &format!(
+            "Saving transcripts to {}. They may contain code and secrets.",
+            dir.display()
+        ),
+    );
+    Ok(Outcome::ArchiveToggled(true))
+}
+
+fn begin_download() -> Option<DownloadGuard> {
+    (!DOWNLOADING.swap(true, Ordering::SeqCst)).then_some(DownloadGuard)
+}
+
+fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
+    if models::is_installed(paths) {
+        ctx.notifier
+            .notify(TITLE, "The Kokoro voice is already downloaded.");
+        return Outcome::DownloadFinished;
+    }
+    let Some(_guard) = begin_download() else {
+        ctx.notifier
+            .notify(TITLE, "The Kokoro voice is already downloading.");
+        return Outcome::DownloadFinished;
+    };
+    ctx.notifier.notify(
+        TITLE,
+        "Downloading the Kokoro voice (about 350 MB). You can keep working.",
+    );
+    let mut next = 25;
+    let mut progress = |done: u64, total: u64| {
+        let pct = (done * 100).checked_div(total).unwrap_or(100);
+        if pct >= next && pct < 100 {
+            ctx.notifier
+                .notify(TITLE, &format!("Downloading the Kokoro voice: {pct}%"));
+            next = (pct / 25 + 1) * 25;
+        }
+    };
+    match ctx.installer.install(paths, &mut progress) {
+        Ok(()) => {
+            ctx.notifier.notify(
+                TITLE,
+                "The Kokoro voice is ready. Choose it under Engine in the menu.",
+            );
+            Outcome::DownloadFinished
+        }
+        Err(e) => {
+            report_error(paths, ctx.notifier, "DownloadKokoro", &e);
+            Outcome::DownloadFailed
+        }
+    }
+}
+
+fn doctor_summary(paths: &Paths) -> String {
+    let checks = doctor::doctor(paths);
+    let failing: Vec<_> = checks.iter().filter(|c| !c.ok).collect();
+    let Some(first) = failing.first() else {
+        return "All checks passed.".to_string();
+    };
+    let n = failing.len();
+    format!(
+        "{n} problem{} \u{2014} run `claudible doctor` in a terminal. First: {}. Fix: {}",
+        if n == 1 { "" } else { "s" },
+        first.name,
+        first.fix.as_deref().unwrap_or("see `claudible doctor`")
+    )
+}
