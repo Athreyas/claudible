@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod clean;
 pub mod config;
+pub mod deps;
 pub mod doctor;
 pub mod engine;
 pub mod error;

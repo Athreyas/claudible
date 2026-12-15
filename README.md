@@ -17,7 +17,7 @@
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
 ![Platform: Apple Silicon](https://img.shields.io/badge/platform-Apple%20Silicon%20macOS-lightgrey)
 ![Language: Rust](https://img.shields.io/badge/language-Rust-orange)
-![Version: 0.1.0-rc.3](https://img.shields.io/badge/version-0.1.0--rc.3-yellow)
+![Version: 0.1.0-rc.4](https://img.shields.io/badge/version-0.1.0--rc.4-yellow)
 ![Status: release candidate](https://img.shields.io/badge/status-release%20candidate-yellow)
 
 </div>
@@ -34,10 +34,10 @@ with a click. It is a small Rust command-line tool for Apple Silicon Macs.
 
 ## ⚡ Quick start
 
-> **Release candidate.** `0.1.0-rc.3` is a pre-release, so Cargo installs it only when you ask for the version.
+> **Release candidate.** `0.1.0-rc.4` is a pre-release, so Cargo installs it only when you ask for the version.
 
 ```sh
-cargo install claudible --version 0.1.0-rc.3   # needs a current Rust, see Install
+cargo install claudible --version 0.1.0-rc.4   # needs a current Rust, see Install
 claudible setup                                # hooks into Claude Code, asks a few questions
 claudible say-test                             # you should hear a short sample
 ```
@@ -70,13 +70,13 @@ Pick the first option that works:
 1. From crates.io:
 
    ```sh
-   cargo install claudible --version 0.1.0-rc.3
+   cargo install claudible --version 0.1.0-rc.4
    ```
 
 2. From the git tag:
 
    ```sh
-   cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.3
+   cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.4
    ```
 
 3. From a clone of the repository (works at any time):
@@ -99,7 +99,7 @@ Building from source makes the `ort` crate download a prebuilt ONNX Runtime
 from cdn.pyke.io at **build time**. That is a supply-chain consideration if you
 audit what your builds fetch.
 
-The default system voice does not need espeak-ng; install it yourself only if you want Kokoro.
+The default system voice does not need espeak-ng. If you choose Kokoro, `claudible setup` (and `claudible kokoro install`) offers to run `brew install espeak-ng` for you, and the menu shows "Install espeak-ng" while it is missing.
 
 ## 🧭 Setup in detail
 
@@ -183,9 +183,11 @@ claudible upgrade --check   # is there a newer version?
 claudible upgrade           # install it and restart the menu-bar app
 ```
 
+The menu-bar app also tells you: when a newer release exists, the top of its menu shows "Update available: <version> – Install", which runs `claudible upgrade` for you.
+
 `upgrade` asks crates.io for the newest release (a release candidate also follows newer release candidates; a stable version only stable ones), runs `cargo install claudible --version <new> --locked`, and restarts the menu-bar app if it is running. Hooks, settings, the Kokoro model and transcripts are kept; there is no need to run `setup` again. A Homebrew install is pointed to `brew upgrade claudible`.
 
-Coming from 0.1.0-rc.1, which has no `upgrade` command, upgrade once by hand: `cargo install claudible --version 0.1.0-rc.3 --locked`, then quit and restart the menu-bar app (`claudible menubar`).
+Coming from 0.1.0-rc.1, which has no `upgrade` command, upgrade once by hand: `cargo install claudible --version 0.1.0-rc.4 --locked`, then quit and restart the menu-bar app (`claudible menubar`).
 
 <a id="let-your-own-claude-set-it-up"></a>
 
@@ -204,13 +206,13 @@ If `claudible doctor` then reports that another speaker hook would double-read, 
 ### 1. Install and verify
 
 ```text
-This will install claudible 0.1.0-rc.3 (a release candidate that makes Claude Code speak its replies) and add two hooks to ~/.claude/settings.json: a Stop hook (claudible speak) and a UserPromptSubmit hook (claudible stop). Ask me before you install anything with brew and before anything destructive.
+This will install claudible 0.1.0-rc.4 (a release candidate that makes Claude Code speak its replies) and add two hooks to ~/.claude/settings.json: a Stop hook (claudible speak) and a UserPromptSubmit hook (claudible stop). Ask me before you install anything with brew and before anything destructive.
 
 1. Show me the hooks section of ~/.claude/settings.json now (or say there is no file), so we have a "before".
 2. Check I have an Apple Silicon Mac (uname -m should print arm64) and a Rust toolchain (cargo --version, Rust 1.95 or newer; that minimum comes from dependency declarations and has not been tested on 1.95 itself). If cargo is missing or older, stop and tell me to install a current toolchain from https://rustup.rs; do not install Rust without asking.
 3. Warn me first: the install compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes. Run it with a long timeout or in the background, and tell me while it runs. Try these in order and stop at the first that works:
-   a. cargo install claudible --version 0.1.0-rc.3
-   b. cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.3
+   a. cargo install claudible --version 0.1.0-rc.4
+   b. cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.4
    c. With my OK: git clone https://github.com/Athreyas/claudible /tmp/claudible-src && cargo install --path /tmp/claudible-src
 4. Run: claudible setup </dev/null
    It skips all four questions, keeps the current engine, and still installs the two hooks with a backup at ~/.claude/settings.json.claudible-bak (created only if a settings.json existed and no backup existed yet).
@@ -344,6 +346,7 @@ Settings live in `~/.config/claudible/config.toml` and are shared by the CLI and
 | `shortcut_stop` | `ctrl+alt+s` | a shortcut such as `cmd+shift+f5`, or `off` (see [Keyboard shortcuts](#keyboard-shortcuts)) |
 | `shortcut_repeat` | `ctrl+alt+r` | same |
 | `shortcut_mute` | `ctrl+alt+m` | same |
+| `check_updates` | `true` | `true`, `false`. The menu-bar app checks crates.io for a newer version and offers it in the menu. |
 
 </details>
 
@@ -369,7 +372,7 @@ If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_
 ## 📋 Requirements and honest limits
 
 - **Apple Silicon Macs only.** Intel Macs are not supported in v0.1: release builds are `aarch64-apple-darwin` only, and `claudible doctor` flags an unsupported CPU. Only macOS 26.7 on Apple Silicon has been tested. Apple Silicon Macs need macOS 11 or newer, which is also the default deployment target the Rust compiler uses for `aarch64-apple-darwin`, but whether claudible and its dependencies work on every version from 11 up has not been checked.
-- **espeak-ng is required only for the Kokoro voice** (`brew install espeak-ng`; once the Homebrew tap exists, the formula is meant to do it for you, but it is not available for the release candidate). The default system voice needs nothing extra.
+- **espeak-ng is required only for the Kokoro voice.** `claudible setup` offers to install it with Homebrew (`brew install espeak-ng`); without Homebrew, install that first from https://brew.sh. The default system voice needs nothing extra.
 - **Kokoro needs a one-time download of about 350 MB** (a 326 MB model and a 28 MB voices file) from github.com. Files are checked against SHA-256 hashes pinned in the program.
 - **Kokoro is slow to start.** Loading the model and producing the first audio took about 0.75 to 0.9 s in five runs on one Apple Silicon machine (dev/test build, warm file cache; warm runs about 0.42 to 0.47 s in the same test); your numbers will vary, and a first run after boot that reads the 326 MB model from disk may be slower. Because the Stop hook runs claudible in a short-lived process, that cost is paid on **every reply** while Kokoro is selected. A warm background process that keeps the model loaded is future work.
 - **Kokoro runs on the CPU only** (ONNX Runtime with only the CPU execution provider; no GPU or Neural Engine acceleration is used).
@@ -381,7 +384,7 @@ If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_
 ## 🔒 Privacy
 
 - No telemetry. No accounts. Nothing is sent anywhere.
-- Network access happens only when you ask for it: the Kokoro model download (`claudible setup` or `claudible kokoro install`, from github.com) and `claudible upgrade` (asks crates.io for the latest version, then runs `cargo install`). Nothing checks for updates in the background.
+- Network access happens only when you ask for it: the Kokoro model download (`claudible setup` or `claudible kokoro install`, from github.com) and `claudible upgrade` (asks crates.io for the latest version, then runs `cargo install`). The menu-bar app also asks crates.io for a newer version about 20 seconds after it starts and then every 6 hours (a plain request for the public version list, nothing about you), and shows "Update available" in the menu. Turn that off with `claudible config set check_updates false`.
 - Everything else runs locally: reading the transcript, cleaning the text, speech.
 - **Transcripts may contain code and secrets.** The archive is opt-in and off by default. When on, folders are created with mode 0700 and files with 0600. Transcripts are never uploaded and never deleted by claudible.
 - The text of the latest reply is kept in `~/.local/state/claudible/last.txt` so "Repeat last reply" works. State files (last reply, speaker pid, log) are created with mode 0600 inside a 0700 directory.
@@ -432,7 +435,7 @@ removes claudible's hooks from `~/.claude/settings.json` (only entries that run 
 
 ## 🚧 Status
 
-This is **v0.1.0-rc.3**, a release candidate, published on crates.io and as a GitHub pre-release.
+This is **v0.1.0-rc.4**, a release candidate, published on crates.io and as a GitHub pre-release.
 
 Verified:
 

@@ -425,3 +425,30 @@ fn download_flag_is_cleared_after_panic() {
     );
     assert!(r.no.bodies().iter().any(|b| b.contains("Downloading")));
 }
+
+#[test]
+fn install_espeak_failure_is_reported_and_shown_in_menu() {
+    use claudible::menubar::actions::{espeak_job, JobStatus};
+    let r = Rig::new(); // the fake installer has no Homebrew
+    assert!(run(Action::InstallEspeak, &r.p, &r.ctx()).is_none());
+    assert!(matches!(espeak_job(), JobStatus::Failed(_)));
+    assert!(r.no.bodies().iter().any(|b| b.contains("brew")));
+}
+
+#[test]
+fn upgrade_runs_claudible_upgrade_and_announces_versions_once() {
+    use claudible::menubar::actions::{
+        set_update_available, update_available, upgrade_job, JobStatus,
+    };
+    let r = Rig::new();
+    assert_eq!(r.apply(Action::Upgrade).unwrap(), Outcome::Spawned);
+    assert_eq!(r.sp.calls.borrow()[0].1, vec!["upgrade"]);
+    assert_eq!(upgrade_job(), JobStatus::Idle);
+    assert!(set_update_available(Some("9.9.9".into())));
+    assert!(
+        !set_update_available(Some("9.9.9".into())),
+        "same version is not announced twice"
+    );
+    assert_eq!(update_available().as_deref(), Some("9.9.9"));
+    assert!(!set_update_available(None));
+}

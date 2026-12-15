@@ -102,7 +102,7 @@ enum ConfigCmd {
     Set { key: String, value: String },
 }
 
-const CONFIG_KEYS: [&str; 12] = [
+const CONFIG_KEYS: [&str; 13] = [
     "engine",
     "voice",
     "speed",
@@ -115,6 +115,7 @@ const CONFIG_KEYS: [&str; 12] = [
     "shortcut_stop",
     "shortcut_repeat",
     "shortcut_mute",
+    "check_updates",
 ];
 
 fn config_cmd(paths: &Paths, action: Option<ConfigCmd>) -> claudible::Result<()> {
@@ -405,8 +406,11 @@ fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> claudible::Result<()> {
             Ok(())
         }
         KokoroCmd::Install { from } => {
-            if claudible::engine::kokoro::phonemize::find_espeak().is_none() {
-                eprintln!("Note: Kokoro needs espeak-ng, which is not on your PATH. Install it with: brew install espeak-ng");
+            if !claudible::deps::espeak_installed() {
+                claudible::setup::offer_espeak(
+                    &claudible::prompt::TtyPrompter,
+                    &claudible::models::RealInstaller,
+                );
             }
             let files = if let Some(dir) = from {
                 println!("Checking the files in {} ...", dir.display());
