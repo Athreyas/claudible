@@ -339,8 +339,12 @@ mod tests {
         assert!(since_last_prompt(&s).is_some());
         let (turns, n) = turns_from(&s, 0);
         assert_eq!((turns.len(), n), (20_000, 20_000));
+        // Guards against quadratic parsing, which on 20k lines takes far longer.
+        // Debug builds on shared CI runners measured 1.8 s, about 2.5x a local
+        // Apple Silicon run, so the unoptimised budget is looser.
+        let budget = if cfg!(debug_assertions) { 5 } else { 1 };
         assert!(
-            start.elapsed() < std::time::Duration::from_secs(1),
+            start.elapsed() < std::time::Duration::from_secs(budget),
             "took {:?}",
             start.elapsed()
         );
