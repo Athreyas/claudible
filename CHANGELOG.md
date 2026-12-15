@@ -4,7 +4,9 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.0-rc.2] - 2026-12-15
+
+Second release candidate: `cargo install claudible --version 0.1.0-rc.2`.
 
 ### Added
 

@@ -17,7 +17,7 @@
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
 ![Platform: Apple Silicon](https://img.shields.io/badge/platform-Apple%20Silicon%20macOS-lightgrey)
 ![Language: Rust](https://img.shields.io/badge/language-Rust-orange)
-![Version: 0.1.0-rc.1](https://img.shields.io/badge/version-0.1.0--rc.1-yellow)
+![Version: 0.1.0-rc.2](https://img.shields.io/badge/version-0.1.0--rc.2-yellow)
 ![Status: release candidate](https://img.shields.io/badge/status-release%20candidate-yellow)
 
 </div>
@@ -34,10 +34,10 @@ with a click. It is a small Rust command-line tool for Apple Silicon Macs.
 
 ## ⚡ Quick start
 
-> **Release candidate.** `0.1.0-rc.1` is a pre-release, so Cargo installs it only when you ask for the version. This command works only after the crate has been published on crates.io; if it says the crate is not found, use one of the other [install options](#install).
+> **Release candidate.** `0.1.0-rc.2` is a pre-release, so Cargo installs it only when you ask for the version.
 
 ```sh
-cargo install claudible --version 0.1.0-rc.1   # needs a current Rust, see Install
+cargo install claudible --version 0.1.0-rc.2   # needs a current Rust, see Install
 claudible setup                                # hooks into Claude Code, asks a few questions
 claudible say-test                             # you should hear a short sample
 ```
@@ -67,16 +67,16 @@ Apple Silicon Macs only (see [Requirements and honest limits](#requirements-and-
 
 Pick the first option that works:
 
-1. From crates.io, available only after the crate `claudible` 0.1.0-rc.1 has been published there (until then Cargo says the crate is not found):
+1. From crates.io:
 
    ```sh
-   cargo install claudible --version 0.1.0-rc.1
+   cargo install claudible --version 0.1.0-rc.2
    ```
 
-2. From the git tag, available only once the tag `v0.1.0-rc.1` exists on GitHub:
+2. From the git tag:
 
    ```sh
-   cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.1
+   cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.2
    ```
 
 3. From a clone of the repository (works at any time):
@@ -191,13 +191,13 @@ If `claudible doctor` then reports that another speaker hook would double-read, 
 ### 1. Install and verify
 
 ```text
-This will install claudible 0.1.0-rc.1 (a release candidate that makes Claude Code speak its replies) and add two hooks to ~/.claude/settings.json: a Stop hook (claudible speak) and a UserPromptSubmit hook (claudible stop). Ask me before you install anything with brew and before anything destructive.
+This will install claudible 0.1.0-rc.2 (a release candidate that makes Claude Code speak its replies) and add two hooks to ~/.claude/settings.json: a Stop hook (claudible speak) and a UserPromptSubmit hook (claudible stop). Ask me before you install anything with brew and before anything destructive.
 
 1. Show me the hooks section of ~/.claude/settings.json now (or say there is no file), so we have a "before".
 2. Check I have an Apple Silicon Mac (uname -m should print arm64) and a Rust toolchain (cargo --version, Rust 1.95 or newer; that minimum comes from dependency declarations and has not been tested on 1.95 itself). If cargo is missing or older, stop and tell me to install a current toolchain from https://rustup.rs; do not install Rust without asking.
 3. Warn me first: the install compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes. Run it with a long timeout or in the background, and tell me while it runs. Try these in order and stop at the first that works:
-   a. cargo install claudible --version 0.1.0-rc.1   (works only once the crate is published on crates.io)
-   b. cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.1   (works only once that tag exists)
+   a. cargo install claudible --version 0.1.0-rc.2
+   b. cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.2
    c. With my OK: git clone https://github.com/Athreyas/claudible /tmp/claudible-src && cargo install --path /tmp/claudible-src
 4. Run: claudible setup </dev/null
    It skips all four questions, keeps the current engine, and still installs the two hooks with a backup at ~/.claude/settings.json.claudible-bak (created only if a settings.json existed and no backup existed yet).
@@ -404,7 +404,7 @@ removes claudible's hooks from `~/.claude/settings.json` (only entries that run 
 
 ## 🚧 Status
 
-This is **v0.1.0-rc.1**, a release candidate, not yet published.
+This is **v0.1.0-rc.2**, a release candidate, published on crates.io and as a GitHub pre-release.
 
 Verified:
 
@@ -412,15 +412,15 @@ Verified:
 - An acceptance script (`scripts/acceptance.sh`) that, in scratch directories with a fake `say`, checks that `setup` then `uninstall` leaves `settings.json` semantically identical, that mute and config work through the CLI, that code, paths and backticks are not spoken, that `stop` ends a reading, and the `doctor` exit codes.
 - Phonemizer parity: with the real `espeak-ng`, the Kokoro token IDs match the reference implementation on 20 of 20 test sentences.
 - Real Kokoro model synthesis runs and produces audio.
+- CI (format, clippy, tests) runs on GitHub's Apple Silicon runners; the release workflow builds, packages and publishes the GitHub pre-release.
+- `cargo install` from crates.io builds and runs (checked for rc.1 and rc.2 in a clean install directory).
 
 Not verified yet:
 
 - Nobody has listened to the audio quality and compared it with the previous Python-based voice.
-- Menu-bar clicks and the checkmarks in the menu have not yet been verified by a person.
+- Menu-bar clicks, the checkmarks in the menu and the global keyboard shortcuts have not yet been verified by a person.
 - How a directly downloaded binary behaves under Gatekeeper is unverified until release signing and notarization are set up. Release builds are signed and notarized only when the maintainer has configured the signing credentials; otherwise they are unsigned.
-- The GitHub Actions CI and release workflows have never run.
 - The Homebrew formula and tap are untested, and the tap does not exist.
-- `cargo install` from crates.io has not been done by anyone yet; only a packaging dry-run (`cargo publish --dry-run`) was done.
 - The Kokoro timings come from the dev/test profile of one machine with a warm file cache; a first run after boot reading 326 MB from disk may be slower.
 - The minimum Rust version (1.95) comes from dependency declarations and has not been tested on 1.95 itself.
 - The signing and notarization path has never been exercised.
