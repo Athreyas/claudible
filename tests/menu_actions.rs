@@ -1,6 +1,8 @@
 mod common;
 use claudible::config::{Config, EngineKind, ReadMode, Speed};
-use claudible::menubar::actions::{apply, run, Action, ActionCtx, Outcome};
+use claudible::menubar::actions::{
+    apply, download_status, run, Action, ActionCtx, DownloadStatus, Outcome,
+};
 use claudible::menubar::lock::{acquire, is_held};
 use claudible::mute::is_muted;
 use claudible::notify::display_script;
@@ -102,11 +104,17 @@ fn apply_set_speed_persists_config() {
 }
 
 #[test]
-fn apply_set_engine_kokoro_requires_installed_model() {
+fn apply_set_engine_kokoro_without_model_selects_it_and_downloads() {
+    let _g = DOWNLOAD_TESTS.lock().unwrap_or_else(|p| p.into_inner());
     let r = Rig::new();
-    let e = r.apply(Action::SetEngine(EngineKind::Kokoro)).unwrap_err();
-    assert!(e.fix.contains("Download Kokoro voice"));
-    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Say);
+    // Never greyed out or refused: Kokoro is selected and the download starts.
+    assert_eq!(
+        r.apply(Action::SetEngine(EngineKind::Kokoro)).unwrap(),
+        Outcome::DownloadFinished
+    );
+    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Kokoro);
+    assert_eq!(r.inst.calls.get(), 1);
+    r.apply(Action::SetEngine(EngineKind::Say)).unwrap();
     install_fake_model(&r.p);
     r.apply(Action::SetEngine(EngineKind::Kokoro)).unwrap();
     assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Kokoro);
@@ -202,19 +210,28 @@ fn apply_download_kokoro_notifies_progress_and_failure() {
 }
 
 #[test]
-fn errors_surface_as_notification_text() {
-    let r = Rig::new();
-    let out = run(Action::SetEngine(EngineKind::Kokoro), &r.p, &r.ctx());
-    assert!(out.is_none());
-    let calls = r.no.calls.borrow();
-    assert_eq!(calls.len(), 1);
-    let body = &calls[0].1;
-    assert!(body.contains("Kokoro"), "what: {body}");
-    assert!(body.contains("not downloaded"), "why: {body}");
-    assert!(body.contains("Download Kokoro voice"), "fix: {body}");
-    drop(calls);
+fn errors_surface_as_notification_text_log_and_menu_status() {
+    let _g = DOWNLOAD_TESTS.lock().unwrap_or_else(|p| p.into_inner());
+    let r = Rig::with(FakeInstaller::failing());
+    let out = run(Action::DownloadKokoro, &r.p, &r.ctx());
+    assert_eq!(out, Some(Outcome::DownloadFailed));
+    let body = r.no.bodies().pop().unwrap();
+    assert!(
+        body.contains("Can't download the Kokoro voice"),
+        "what: {body}"
+    );
+    assert!(body.contains("no network"), "why: {body}");
+    assert!(body.contains("Check your network"), "fix: {body}");
+    assert!(matches!(download_status(), DownloadStatus::Failed(_)));
     let log = std::fs::read_to_string(&r.p.log_file).unwrap();
-    assert!(log.contains("Download Kokoro voice"));
+    assert!(log.contains("Check your network"));
+    // Every request records what was on disk, to explain "already downloaded" mysteries.
+    assert!(log.contains("Kokoro download requested; found"), "{log}");
+    assert!(log.contains("kokoro-v1.0.onnx: missing"), "{log}");
+    // A later successful download clears the failure row.
+    let ok = Rig::new();
+    ok.apply(Action::DownloadKokoro).unwrap();
+    assert_eq!(download_status(), DownloadStatus::Idle);
 }
 
 #[test]

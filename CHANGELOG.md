@@ -19,6 +19,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- After switching to the system voice, "Kokoro voice" in the Engine submenu could be greyed out with no way back, and "Download Kokoro voice..." seemed to do nothing (its only feedback was a notification, which macOS may hide). Kokoro is now always selectable; choosing it without the model starts the download. The menu shows "Downloading Kokoro voice... N%" and "Kokoro download failed - Try again", and each download request logs the model files and sizes it found.
+
 - With Kokoro selected but not downloaded, the Voice submenu was an empty "No voices found". It now offers the download and previews the voices, and the tooltip says the system voice is used meanwhile.
 - `setup` ends by pointing at `claudible voices` and the shortcuts.
 

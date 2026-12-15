@@ -1,5 +1,5 @@
 //! Pure menu model: what the menu looks like for a given state. No UI types.
-use super::actions::Action;
+use super::actions::{Action, DownloadStatus};
 use super::voices::{kokoro_label, kokoro_split, VoiceCache, KOKORO_RECOMMENDED, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
 use crate::paths::Paths;
@@ -23,6 +23,7 @@ pub struct MenuState {
     pub login_enabled: bool,
     pub last_reply_exists: bool,
     pub shortcuts: Shortcuts,
+    pub download: DownloadStatus,
 }
 
 impl Default for MenuState {
@@ -40,6 +41,7 @@ impl Default for MenuState {
             login_enabled: false,
             last_reply_exists: false,
             shortcuts: Shortcuts::default(),
+            download: DownloadStatus::Idle,
         }
     }
 }
@@ -76,6 +78,7 @@ impl MenuState {
                 &cfg.shortcut_repeat,
                 &cfg.shortcut_mute,
             ),
+            download: super::actions::download_status(),
         }
     }
 }
@@ -177,10 +180,7 @@ fn kokoro_voice_items(s: &MenuState) -> Vec<Item> {
     if !s.model_installed {
         // Show what the download brings instead of an empty list.
         let mut items = vec![
-            entry(
-                "Download Kokoro voice\u{2026} (about 350 MB)",
-                Action::DownloadKokoro,
-            ),
+            download_item(s),
             Item::Separator,
             disabled("After the download:"),
         ];
@@ -235,6 +235,20 @@ fn voice_items(s: &MenuState) -> Vec<Item> {
     voices.iter().map(|v| voice_check(s, v, v)).collect()
 }
 
+/// The download row: start it, its progress, or a retry after a failure.
+fn download_item(s: &MenuState) -> Item {
+    match &s.download {
+        DownloadStatus::Running(pct) => {
+            disabled(&format!("Downloading Kokoro voice\u{2026} {pct}%"))
+        }
+        DownloadStatus::Failed(_) => entry(
+            "Kokoro download failed \u{2013} Try again",
+            Action::DownloadKokoro,
+        ),
+        DownloadStatus::Idle => entry("Download Kokoro voice\u{2026}", Action::DownloadKokoro),
+    }
+}
+
 fn engine_items(s: &MenuState) -> Vec<Item> {
     let mut items = vec![
         check(
@@ -242,19 +256,16 @@ fn engine_items(s: &MenuState) -> Vec<Item> {
             s.engine == EngineKind::Say,
             Action::SetEngine(EngineKind::Say),
         ),
-        Item::Entry(Entry {
-            label: "Kokoro voice".to_string(),
-            enabled: s.model_installed,
-            checked: Some(s.engine == EngineKind::Kokoro),
-            action: Action::SetEngine(EngineKind::Kokoro),
-            shortcut: None,
-        }),
+        // Always clickable: without the model it selects Kokoro and starts
+        // the download.
+        check(
+            "Kokoro voice",
+            s.engine == EngineKind::Kokoro,
+            Action::SetEngine(EngineKind::Kokoro),
+        ),
     ];
     if !s.model_installed {
-        items.push(entry(
-            "Download Kokoro voice\u{2026}",
-            Action::DownloadKokoro,
-        ));
+        items.push(download_item(s));
     }
     items
 }
@@ -263,7 +274,10 @@ fn tooltip(s: &MenuState) -> String {
     let engine = match s.engine {
         EngineKind::Say => "system voice",
         EngineKind::Kokoro if s.model_installed => "Kokoro voice",
-        EngineKind::Kokoro => "Kokoro not downloaded, using the system voice",
+        EngineKind::Kokoro => match &s.download {
+            DownloadStatus::Running(_) => "downloading Kokoro, using the system voice meanwhile",
+            _ => "Kokoro not downloaded, using the system voice",
+        },
     };
     if s.muted {
         format!("claudible: muted ({engine})")

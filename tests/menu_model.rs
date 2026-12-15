@@ -1,5 +1,6 @@
 use claudible::config::{EngineKind, ReadMode, Speed};
 use claudible::menubar::actions::Action;
+use claudible::menubar::actions::DownloadStatus;
 use claudible::menubar::model::{build, Item, MenuState};
 use claudible::menubar::voices::{
     is_english_kokoro, is_novelty, kokoro_label, kokoro_split, parse_say_voices, KOKORO_ENGLISH,
@@ -72,11 +73,14 @@ fn download_item_only_when_model_absent() {
 }
 
 #[test]
-fn engine_kokoro_disabled_until_installed() {
+fn engine_kokoro_always_selectable() {
     let mut s = state();
     s.model_installed = false;
     let k = build(&s).entry("Kokoro voice").unwrap().clone();
-    assert!(!k.enabled);
+    assert!(
+        k.enabled,
+        "never greyed out: clicking it starts the download"
+    );
     assert_eq!(k.action, Action::SetEngine(EngineKind::Kokoro));
     s.model_installed = true;
     s.engine = EngineKind::Kokoro;
@@ -278,4 +282,22 @@ fn kokoro_labels_and_split() {
     assert!(KOKORO_RECOMMENDED
         .iter()
         .all(|r| KOKORO_ENGLISH.contains(r)));
+}
+
+#[test]
+fn download_row_shows_progress_and_retry() {
+    let mut s = state();
+    s.model_installed = false;
+    s.download = DownloadStatus::Running(40);
+    let m = build(&s);
+    let row = m.entry("Downloading Kokoro voice\u{2026} 40%").unwrap();
+    assert!(!row.enabled);
+    assert!(m.entry("Download Kokoro voice\u{2026}").is_none());
+    s.download = DownloadStatus::Failed("no network".into());
+    let m = build(&s);
+    let retry = m
+        .entry("Kokoro download failed \u{2013} Try again")
+        .unwrap();
+    assert!(retry.enabled);
+    assert_eq!(retry.action, Action::DownloadKokoro);
 }
