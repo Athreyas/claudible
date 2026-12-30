@@ -172,6 +172,15 @@ fn current_bin() -> sezit::Result<std::path::PathBuf> {
     Ok(sezit::setup::stable_bin_path(&exe))
 }
 
+/// How the Mac app gets `newer`.
+fn app_upgrade(newer: &semver::Version) -> String {
+    use sezit::upgrade::{self, InstallKind, Renewal};
+    match InstallKind::App.renewal(upgrade::has_download(newer)) {
+        Renewal::ByHand(how) => how.to_string(),
+        _ => format!("Download it from {}", upgrade::DOWNLOADS),
+    }
+}
+
 fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
     use sezit::upgrade::{self, InstallKind, Restart};
     let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("own version is semver");
@@ -189,7 +198,7 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
     if check {
         match kind {
             InstallKind::Homebrew => println!("Upgrade with: brew upgrade sezit"),
-            InstallKind::App => println!("Download it from: {}", upgrade::DOWNLOADS),
+            InstallKind::App => println!("{}", app_upgrade(&newer)),
             _ => println!("Upgrade with: sezit upgrade"),
         }
         return Ok(());
@@ -205,8 +214,8 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
         InstallKind::App => {
             return Err(sezit::SezitError::new(
                 "The app can't upgrade itself yet",
-                format!("{} is a downloaded app", bin.display()),
-                format!("Download it from {}", upgrade::DOWNLOADS),
+                format!("{} is part of a Mac app", bin.display()),
+                app_upgrade(&newer),
             ))
         }
         InstallKind::Other => {

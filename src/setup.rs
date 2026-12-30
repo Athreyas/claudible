@@ -14,7 +14,7 @@ pub const ENGINE_OPTIONS: [&str; 2] = [
     "Kokoro voice (higher quality, one-time download of about 350 MB)",
 ];
 
-/// sezit v0.1 supports Apple Silicon macOS only.
+/// sezit supports Apple Silicon macOS only.
 pub fn is_supported_platform() -> bool {
     cfg!(all(target_os = "macos", target_arch = "aarch64"))
 }

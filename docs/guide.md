@@ -260,7 +260,7 @@ Then restart any open Claude Code session, because it may still use the old hook
 ## Privacy
 
 - No telemetry. No accounts. Your replies never leave your Mac.
-- One thing uses the network on its own: the menu-bar app asks crates.io whether a newer version exists, about 20 seconds after it starts and then every 6 hours. It requests the public version list and sends nothing about you. Turn it off with `sezit config set check_updates false`.
+- One thing uses the network on its own: the menu-bar app asks crates.io whether a newer version exists, about 20 seconds after it starts and then every 6 hours. It requests the public version list and sends nothing about you. When there is a newer version, the Mac app also asks github.com whether that version has an app to download. Turn it off with `sezit config set check_updates false`.
 - Two things use it when you ask: the Kokoro download (from github.com), and `sezit upgrade` (crates.io, then `cargo install`).
 - Everything else runs locally: reading the transcript, cleaning the text, speech.
 - **Transcripts may contain code and secrets.** The archive is opt-in and off by default. When on, folders are created with mode 0700 and files with 0600. Transcripts are never uploaded and never deleted by sezit.

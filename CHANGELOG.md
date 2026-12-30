@@ -19,7 +19,7 @@ First full release: `cargo install sezit`, with no version to type. 0.1.0 was ne
 - Voice always shows espeak-ng, which the natural voices need: whether it's installed, by whom, and whether it works, with a button to have Homebrew install or repair it.
 - Sezit as a Mac app, which you build from the repository with `packaging/app.sh --install`. It opens like any other app, and one button moves everything over from Claudible. There is no ready-made download yet.
 - The app and the copy from cargo can take over from each other: hooks and the login item follow the one connected last. `docs/guide.md` says which to pick.
-- The app follows `CLAUDE_CONFIG_DIR` from your shell, so it connects the settings folder that Claude Code uses.
+- The app follows `CLAUDE_CONFIG_DIR` from your shell, so it connects the settings folder that Claude Code uses. The login item keeps it too.
 
 ### Changed
 

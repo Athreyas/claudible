@@ -228,6 +228,7 @@ pub fn update_check() -> UpdateCheck {
 static ESPEAK_JOB: Mutex<JobStatus> = Mutex::new(JobStatus::Idle);
 static UPGRADE_JOB: Mutex<JobStatus> = Mutex::new(JobStatus::Idle);
 static UPDATE: Mutex<Option<String>> = Mutex::new(None);
+static APP_DOWNLOAD: Mutex<bool> = Mutex::new(false);
 
 fn get<T: Clone>(m: &Mutex<T>) -> T {
     m.lock().unwrap_or_else(|p| p.into_inner()).clone()
@@ -248,6 +249,11 @@ pub fn upgrade_job() -> JobStatus {
 /// The newer version the update check found, if any.
 pub fn update_available() -> Option<String> {
     get(&UPDATE)
+}
+
+/// Whether that version has a Mac app to download. Only the app asks.
+pub fn app_download() -> bool {
+    get(&APP_DOWNLOAD)
 }
 
 /// Record the update check's result. Returns true if this version is new
@@ -501,8 +507,13 @@ pub fn check_for_update(paths: &Paths, notifier: Option<&dyn Notifier>) -> bool 
     put(&UPDATE_CHECK, UpdateCheck::Checking);
     match crate::upgrade::fetch_versions() {
         Ok((max, stable)) => {
-            let newer = crate::upgrade::newer_version(&current, max.as_deref(), stable.as_deref())
-                .map(|v| v.to_string());
+            let newer = crate::upgrade::newer_version(&current, max.as_deref(), stable.as_deref());
+            let app = crate::upgrade::this_install() == crate::upgrade::InstallKind::App;
+            put(
+                &APP_DOWNLOAD,
+                app && newer.as_ref().is_some_and(crate::upgrade::has_download),
+            );
+            let newer = newer.map(|v| v.to_string());
             if set_update_available(newer.clone()) {
                 if let Some(v) = newer {
                     log(paths, &format!("update available: {v}"));

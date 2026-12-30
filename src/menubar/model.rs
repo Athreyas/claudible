@@ -213,7 +213,7 @@ impl MenuState {
                 .ok()
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_secs()),
-            renewal: crate::upgrade::this_install().renewal(),
+            renewal: crate::upgrade::this_install().renewal(super::actions::app_download()),
             health: super::actions::health(),
         }
     }

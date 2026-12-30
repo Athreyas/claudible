@@ -49,10 +49,12 @@ pub enum Renewal {
 }
 
 impl InstallKind {
-    pub fn renewal(&self) -> Renewal {
+    /// `download`: the new version has a Mac app to download (`has_download`).
+    pub fn renewal(&self, download: bool) -> Renewal {
         match self {
             InstallKind::Cargo(_) => Renewal::Itself,
-            InstallKind::App => Renewal::Download,
+            InstallKind::App if download => Renewal::Download,
+            InstallKind::App => Renewal::ByHand("In the folder you built it from, run `git pull`, then `packaging/app.sh --install`."),
             InstallKind::Homebrew => Renewal::ByHand("Run `brew upgrade sezit` in Terminal."),
             InstallKind::Other => Renewal::ByHand("Install it the way this copy was installed."),
         }
@@ -61,6 +63,29 @@ impl InstallKind {
 
 /// Where the app is downloaded from.
 pub const DOWNLOADS: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
+
+/// Whether `version` has a Mac app to download. Not every release does: it
+/// takes Apple's certificate to make one that opens on another Mac. Asks GitHub,
+/// so only the Mac app does this, once there is a newer version.
+pub fn has_download(version: &Version) -> bool {
+    exists_at(&format!(
+        concat!(
+            env!("CARGO_PKG_REPOSITORY"),
+            "/releases/download/v{v}/Sezit-{v}.dmg"
+        ),
+        v = version
+    ))
+}
+
+/// Whether there is something at `url`. If it can't be asked, there isn't.
+pub fn exists_at(url: &str) -> bool {
+    ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .head(url)
+        .call()
+        .is_ok()
+}
 
 /// How the running program was installed.
 pub fn this_install() -> InstallKind {

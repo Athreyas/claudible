@@ -458,21 +458,27 @@ mod tests {
 
     #[test]
     fn each_kind_of_copy_says_how_it_gets_a_new_version() {
-        let with = |kind: InstallKind| {
+        let with = |kind: InstallKind, download: bool| {
             updates(&MenuState {
                 update: Some("9.9.9".into()),
-                renewal: kind.renewal(),
+                renewal: kind.renewal(download),
                 ..MenuState::default()
             })
         };
-        let button = |kind| with(kind).button.map(|(_, a)| a);
+        let button = |kind| with(kind, true).button.map(|(_, a)| a);
         assert_eq!(
             button(InstallKind::Cargo("/c".into())),
             Some(Action::Upgrade)
         );
         assert_eq!(button(InstallKind::App), Some(Action::OpenDownloads));
         assert_eq!(button(InstallKind::Homebrew), None);
-        assert!(with(InstallKind::Homebrew).text.contains("brew upgrade"));
+        let homebrew = with(InstallKind::Homebrew, true).text;
+        assert!(homebrew.contains("brew upgrade"));
+        // A release without a Mac app: no button to a page that lacks it.
+        let app = with(InstallKind::App, false);
+        assert_eq!(app.button, None);
+        assert!(app.text.contains("git pull"), "{}", app.text);
+        assert!(app.text.contains("packaging/app.sh --install"));
     }
 
     #[test]

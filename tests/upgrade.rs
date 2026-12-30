@@ -1,5 +1,5 @@
 //! Asking for the newest version, against a local server only.
-use sezit::upgrade::{newer_version, versions_at};
+use sezit::upgrade::{exists_at, newer_version, versions_at};
 use tiny_http::{Response, Server};
 
 fn answer(code: u16, body: &'static str) -> sezit::Result<(Option<String>, Option<String>)> {
@@ -36,4 +36,23 @@ fn an_older_release_is_never_offered() {
         assert_eq!(newer(ahead.parse().unwrap()), None, "{ahead}");
     }
     assert!(newer("0.1.0-rc.4".parse().unwrap()).is_some());
+}
+
+#[test]
+fn a_download_is_offered_only_when_it_is_there() {
+    let ask = |code: u16| {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/Sezit-9.9.9.dmg", server.server_addr());
+        let t = std::thread::spawn(move || {
+            let req = server.recv().unwrap();
+            assert_eq!(*req.method(), tiny_http::Method::Head);
+            let _ = req.respond(Response::empty(code));
+        });
+        let there = exists_at(&url);
+        t.join().unwrap();
+        there
+    };
+    assert!(ask(200));
+    assert!(!ask(404));
+    assert!(!ask(500));
 }

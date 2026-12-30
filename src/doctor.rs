@@ -209,7 +209,7 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
     out.push(check(
         "Supported platform (Apple Silicon Mac)",
         setup::is_supported_platform(),
-        "sezit v0.1 supports Apple Silicon Macs only; the system voice may still work elsewhere",
+        "sezit supports Apple Silicon Macs only; the system voice may still work elsewhere",
     ));
 
     let scan = hooks::find_foreign_speakers(&paths.claude_settings);

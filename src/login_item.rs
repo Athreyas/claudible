@@ -63,7 +63,16 @@ fn xml_escape(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn plist_text(bin: &Path) -> String {
+/// `claude_dir`: the folder in `CLAUDE_CONFIG_DIR`, if it is set. launchd starts
+/// the app without what a shell sets up, and it would look at the settings in
+/// `~/.claude`, which Claude Code doesn't read then.
+fn plist_text(bin: &Path, claude_dir: Option<&Path>) -> String {
+    let env = claude_dir.map_or(String::new(), |d| {
+        format!(
+            "\t<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>CLAUDE_CONFIG_DIR</key>\n\t\t<string>{}</string>\n\t</dict>\n",
+            xml_escape(&d.to_string_lossy())
+        )
+    });
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
@@ -74,7 +83,7 @@ fn plist_text(bin: &Path) -> String {
 \t<key>RunAtLoad</key>\n\t<true/>\n\
 \t<key>KeepAlive</key>\n\t<false/>\n\
 \t<key>ProcessType</key>\n\t<string>Interactive</string>\n\
-</dict>\n\
+{env}</dict>\n\
 </plist>\n",
         xml_escape(&bin.to_string_lossy())
     )
@@ -95,7 +104,11 @@ pub fn add(plist_dir: &Path, bin: &Path) -> Result<PathBuf> {
     std::fs::create_dir_all(plist_dir)
         .map_err(|e| io_err("Can't create the LaunchAgents folder", plist_dir, e))?;
     let path = plist_path(plist_dir, LABEL);
-    crate::fsutil::write_atomic(&path, plist_text(bin).as_bytes(), 0o644)
+    let claude_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .filter(|d| d.is_absolute());
+    let text = plist_text(bin, claude_dir.as_deref());
+    crate::fsutil::write_atomic(&path, text.as_bytes(), 0o644)
         .map_err(|e| io_err("Can't write the login item", &path, e))?;
     Ok(path)
 }
@@ -130,4 +143,22 @@ pub fn remove_label(plist_dir: &Path, label: &str) -> Result<bool> {
 
 pub fn is_enabled(plist_dir: &Path) -> bool {
     plist_path(plist_dir, LABEL).exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_login_item_keeps_a_claude_folder_of_your_own() {
+        let bin = Path::new("/x/sezit");
+        assert!(!plist_text(bin, None).contains("EnvironmentVariables"));
+        let text = plist_text(bin, Some(Path::new("/a & b/claude")));
+        assert!(text.contains("<key>CLAUDE_CONFIG_DIR</key>"), "{text}");
+        assert!(
+            text.contains("<string>/a &amp; b/claude</string>"),
+            "{text}"
+        );
+        assert!(text.ends_with("\t</dict>\n</dict>\n</plist>\n"), "{text}");
+    }
 }

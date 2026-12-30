@@ -130,7 +130,8 @@ built-in voice instead of nothing.
 - **Your replies stay on your Mac.** The text is cleaned and spoken there. There
   is no account and no telemetry.
 - **It goes online on its own for one thing:** the menu-bar app asks crates.io
-  whether there's a newer version, and sends nothing about you. Turn that off with
+  whether there's a newer version, and sends nothing about you (the Mac app then
+  asks GitHub whether that version has a download). Turn that off with
   `sezit config set check_updates false`.
 - **It goes online when you ask** to download the Kokoro voice or to upgrade.
 - **It keeps one reply on disk,** the latest, so that you can repeat it. Only your
