@@ -197,6 +197,7 @@ fn last_reply_line(paths: &Paths) -> String {
 }
 
 pub fn doctor(paths: &Paths) -> Vec<Check> {
+    crate::engine::kokoro::phonemize::ask_again();
     let mut out = Vec::new();
     out.push(check(
         "Supported platform (Apple Silicon Mac)",
