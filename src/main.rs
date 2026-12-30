@@ -149,6 +149,9 @@ fn config_cmd(paths: &Paths, action: Option<ConfigCmd>) -> sezit::Result<()> {
                 }
             }
             cfg.save(paths)?;
+            if key == "engine" || key == "kokoro_voice" {
+                hint(&cfg, paths);
+            }
         }
     }
     Ok(())
@@ -309,6 +312,13 @@ fn repeat(paths: &Paths) {
     speak_detached(paths, &config_or_defaults(paths), &text, "repeat");
 }
 
+/// Say what the chosen voice still needs, so that a plain voice is no surprise.
+fn hint(cfg: &Config, paths: &Paths) {
+    if let Some(needs) = sezit::deps::natural_voice_needs(cfg, paths) {
+        eprintln!("{needs}");
+    }
+}
+
 fn say_test(paths: &Paths, voice: Option<String>) {
     let mut cfg = config_or_defaults(paths);
     if let Some(v) = voice {
@@ -323,6 +333,7 @@ fn say_test(paths: &Paths, voice: Option<String>) {
             EngineKind::Kokoro => cfg.kokoro_voice = v,
         }
     }
+    hint(&cfg, paths);
     speak_detached(paths, &cfg, "This is sezit speaking.", "say-test");
 }
 

@@ -13,6 +13,23 @@ pub fn espeak_installed() -> bool {
     crate::engine::kokoro::phonemize::find_espeak().is_some()
 }
 
+/// What the chosen natural voice still needs, for someone at a terminal.
+/// Without it, replies are read in the Mac's own voice.
+pub fn natural_voice_needs(
+    cfg: &crate::config::Config,
+    paths: &crate::paths::Paths,
+) -> Option<&'static str> {
+    if cfg.engine != crate::config::EngineKind::Kokoro {
+        None
+    } else if !espeak_installed() {
+        Some("The natural voices need espeak-ng, which isn't on this Mac, so the Mac's own voice is used. Install it with: brew install espeak-ng")
+    } else if !crate::models::is_installed(paths) {
+        Some("The natural voices aren't downloaded yet, so the Mac's own voice is used. Get them with: sezit kokoro install")
+    } else {
+        None
+    }
+}
+
 pub fn no_brew() -> SezitError {
     SezitError::new(
         "Can't install espeak-ng",
