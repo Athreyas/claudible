@@ -47,7 +47,7 @@ if [ "$1" = ship ]; then
   HOMEBREW_NO_AUTO_UPDATE=1 brew install -q espeak-ng >/dev/null 2>&1; same=0
   while read -r l; do a=$(echo "$l" | ESPEAK_DATA_PATH="$A/Contents/Resources/espeak-ng-data" "$A/Contents/Helpers/espeak-ng" -q -b 1 -v en-us --ipa); b=$(echo "$l" | /opt/homebrew/bin/espeak-ng -q -b 1 -v en-us --ipa); [ "$a" = "$b" ] && same=$((same+1)) || echo "differs: $a | $b"; done < <(grep -hE '^[A-Z][a-z ,]{30,}' README.md docs/*.md CHANGELOG.md CONTRIBUTING.md | head -25; echo "the"; echo "in it"; echo "déjà vu at the café")
   echo "$same lines give the same sounds as Homebrew's espeak-ng"
-  SEZIT_TEST_MODEL_DIR=$HOME/.local/share/sezit/models timeout 300 cargo test --locked token_ids -- --ignored 2>&1 | grep "^test .*token\|panicked\|error" | head
+  SEZIT_TEST_MODEL_DIR=$HOME/.local/share/sezit/models cargo test --locked token_ids -- --ignored 2>&1 | grep "^test .*token\|panicked\|error" | head
   ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
 fi
 if [ "$1" = app ]; then
