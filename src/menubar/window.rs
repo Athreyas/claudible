@@ -1000,7 +1000,10 @@ fn welcome(ui: &Ui) -> Retained<NSStackView> {
     title.setFont(Some(&NSFont::boldSystemFontOfSize(17.0)));
     row.addArrangedSubview(&ui.titled(
         &title,
-        &ui.note("Two steps: connect Claude Code below, then choose a voice under Voice."),
+        &ui.note(&format!(
+            "{}\nTwo steps: connect Claude Code below, then choose a voice under Voice.",
+            crate::SAID
+        )),
     ));
     row
 }
@@ -1293,6 +1296,7 @@ fn updates_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         }));
     });
     let words = ui.titled(&title, &note);
+    words.insertArrangedSubview_atIndex(&ui.note(crate::SAID), 1);
     let left = ui.stack(NSUserInterfaceLayoutOrientation::Horizontal, 12.0);
     if let Some(image) = app_image(48) {
         let icon = NSImageView::imageViewWithImage(&image, ui.mtm);
