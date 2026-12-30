@@ -19,6 +19,7 @@ First full release: `cargo install sezit`, with no version to type.
 - One Voice list instead of separate Voice and Engine submenus. Choosing a voice switches to its engine, and Play Sample is in the same place.
 - Kokoro is switched on when its download finishes, not before, so a failed download leaves your voice alone.
 - A new, much shorter README, which says who Sezit is for now that Claude Code has voice calls of its own on some plans. The details moved to `docs/guide.md`, and the prompts for Claude Code to `docs/claude-prompts.md`.
+- The natural voices appear in the menu only once espeak-ng, which they need, is there and works. Until then the menu offers to install it, whichever voice you use. A natural voice you had chosen is kept for when it's back.
 - Setup and the About window tell you how to say the name: SEZ-it, just like "says it".
 - `sezit` on its own prints the help, and says to run `sezit setup` if you haven't yet. It used to print nothing.
 
