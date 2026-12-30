@@ -963,13 +963,7 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         Some(&get),
     )]);
     pane.addArrangedSubview(&missing);
-    ui.follow(&why, &get, |s| {
-        if s.espeak_missing {
-            Some(panes::helper(s, when))
-        } else {
-            panes::natural_voices(s)
-        }
-    });
+    ui.follow(&why, &get, |s| panes::not_ready(s, when));
     ui.show(move |s| missing.setHidden(!panes::stand_in(s)));
 
     let remove = ui.button("Uninstall\u{2026}");
