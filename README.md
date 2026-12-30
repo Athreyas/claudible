@@ -138,7 +138,7 @@ If you chose the system voice first and later run `claudible kokoro install` on 
 
 ## 🖱️ Menu bar
 
-The icon is a small voice waveform; a slash runs through it while muted. It is one colour, white or black to match your other menu-bar icons. Click it to open the menu. The menu-bar app is optional; speech works without it.
+The icon is a voice leaving a point and fanning out; a slash runs through it while muted. It is one colour, white or black to match your other menu-bar icons. Click it to open the menu. The menu-bar app is optional; speech works without it.
 
 No icon in the menu bar? If your menu bar is full, macOS parks overflow status items off-screen (observed on macOS 26.7 with the icon placed far outside the visible display area). Quit or hide other menu-bar items or use a menu-bar manager. Speech and the hooks work without the icon; `claudible mute`, `unmute`, `toggle` and `stop` work from a terminal.
 

@@ -10,7 +10,7 @@ First full release: `cargo install claudible`, with no version to type.
 
 ### Changed
 
-- New menu-bar icons, one for speaking and one for muted. They are single-colour, so macOS draws them white or black to match the rest of the menu bar (they were colour emoji).
+- New menu-bar icons, one for speaking (a voice fanning out from a point) and one for muted. They are single-colour, so macOS draws them white or black to match the rest of the menu bar (they were colour emoji).
 - Clicking the icon opens the menu, as in other menu-bar apps. (A left click used to toggle mute, and only a right click opened the menu.) Mute is the first item, and ⌃⌥M still works anywhere.
 - The menu follows Apple's guidelines: title-style labels, related items grouped, items dimmed when they can't be used, ⌘Q to quit, and the standard About window.
 - One Voice list instead of separate Voice and Engine submenus. Choosing a voice switches to its engine, and Play Sample is in the same place.

@@ -1,5 +1,5 @@
 //! The menu-bar icon, drawn from a handful of round-ended lines: a voice
-//! waveform whose bars splay out like a spark. Muted adds the slash macOS uses
+//! leaving a point and fanning out to the right. Muted adds the slash macOS uses
 //! for "off". Drawn in code, so there are no image files to ship.
 //!
 //! Only the alpha channel matters: macOS treats the icon as a template image
@@ -13,27 +13,29 @@ pub const SCALE: u32 = 2;
 pub const SIZE: u32 = POINTS as u32 * SCALE;
 /// Line width in points.
 const STROKE: f32 = 1.6;
+/// Width of the dot the voice comes from.
+const DOT: f32 = 2.6;
 
-/// One line: x0, y0, x1, y1 in points.
-pub type Line = [f32; 4];
+/// One line: x0, y0, x1, y1 and width, in points. A dot has no length.
+pub type Line = [f32; 5];
 
 pub const SPEAKING: &[Line] = &[
-    [1.43, 6.62, 3.97, 11.38],
-    [4.71, 4.11, 6.79, 13.89],
-    [9.0, 2.0, 9.0, 16.0],
-    [13.29, 4.11, 11.21, 13.89],
-    [16.57, 6.62, 14.03, 11.38],
+    [2.5, 9.0, 2.5, 9.0, DOT],
+    [5.44, 4.95, 7.55, 2.04, STROKE],
+    [6.96, 6.73, 15.15, 2.55, STROKE],
+    [7.5, 9.0, 12.5, 9.0, STROKE],
+    [6.96, 11.27, 15.15, 15.45, STROKE],
+    [5.44, 13.05, 7.55, 15.96, STROKE],
 ];
 
-/// The bars stop short of the slash, so it stays readable at 18 points.
+/// The lines stop short of the slash, so it stays readable at 18 points.
 pub const MUTED: &[Line] = &[
-    [1.43, 6.62, 3.97, 11.38],
-    [5.85, 9.60, 6.79, 13.89],
-    [9.0, 14.7, 9.0, 16.0],
-    [9.0, 2.0, 9.0, 5.7],
-    [13.29, 4.11, 12.40, 8.30],
-    [16.57, 6.62, 14.45, 10.60],
-    [2.4, 2.4, 15.6, 15.6],
+    [2.5, 9.0, 2.5, 9.0, DOT],
+    [6.54, 3.43, 7.55, 2.04, STROKE],
+    [8.88, 5.75, 15.15, 2.55, STROKE],
+    [6.96, 11.27, 9.39, 12.51, STROKE],
+    [5.44, 13.05, 7.55, 15.96, STROKE],
+    [2.4, 2.4, 15.6, 15.6, STROKE],
 ];
 
 pub fn lines(muted: bool) -> &'static [Line] {
@@ -44,10 +46,11 @@ pub fn lines(muted: bool) -> &'static [Line] {
     }
 }
 
-fn distance(x: f32, y: f32, [x0, y0, x1, y1]: Line) -> f32 {
+/// Distance from a point to the edge of a line, negative inside it.
+fn distance(x: f32, y: f32, [x0, y0, x1, y1, width]: Line) -> f32 {
     let (dx, dy) = (x1 - x0, y1 - y0);
-    let t = (((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
-    (x - x0 - t * dx).hypot(y - y0 - t * dy)
+    let t = (((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy).max(1e-6)).clamp(0.0, 1.0);
+    (x - x0 - t * dx).hypot(y - y0 - t * dy) - width / 2.0
 }
 
 /// How much of each pixel the icon covers (0 to 255), row by row, for a
@@ -62,7 +65,7 @@ pub fn coverage(muted: bool, size: u32) -> Vec<u8> {
                 .iter()
                 .map(|l| distance(x, y, *l))
                 .fold(f32::MAX, f32::min);
-            let c = ((STROKE / 2.0 - d) / step + 0.5).clamp(0.0, 1.0);
+            let c = (0.5 - d / step).clamp(0.0, 1.0);
             out.push((c * 255.0).round() as u8);
         }
     }
@@ -118,6 +121,15 @@ mod tests {
             assert_eq!(template_rgba(muted).len(), (SIZE * SIZE * 4) as usize);
         }
         assert_eq!(about_rgba().len(), (ABOUT_SIZE * ABOUT_SIZE * 4) as usize);
+    }
+
+    #[test]
+    fn the_dot_is_drawn() {
+        for muted in [false, true] {
+            let at = |x: u32, y: u32| coverage(muted, SIZE)[(y * SIZE + x) as usize];
+            assert_eq!(at(5, 18), 255); // 2.5, 9 points
+            assert_eq!(at(9, 18), 0); // the gap before the lines
+        }
     }
 
     #[test]
