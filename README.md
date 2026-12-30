@@ -12,7 +12,7 @@
 
 # claudible
 
-**Claude Code can listen to you but can't talk back. claudible gives it a voice.**
+**Hear Claude Code's replies in your terminal, whichever plan you're on.**
 
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
 ![Platform: Apple Silicon](https://img.shields.io/badge/platform-Apple%20Silicon%20macOS-lightgrey)
@@ -25,6 +25,17 @@ claudible reads Claude Code's replies aloud when it finishes answering. It skips
 what makes no sense spoken (code blocks, shell commands, file paths, tables), and
 it lives in your menu bar so you can mute it, stop it, or repeat the last reply
 with a click. It is a small Rust command-line tool for Apple Silicon Macs.
+
+**Doesn't Claude Code talk already?** On some plans, in some places. Its
+[voice calls](https://code.claude.com/docs/en/desktop#talk-to-claude-in-a-voice-call)
+are in public beta on Pro, Max, Ultra and Team, in the desktop app, on the web and
+in mobile cloud sessions. They are
+[not available on Enterprise](https://code.claude.com/docs/en/feature-availability#availability-by-subscription-plan)
+(checked December 29, 2026). If you have them and want a conversation, use them.
+claudible is for everyone else, such as people whose workplace is on Enterprise or
+reaches Claude through a cloud provider, and for anyone who works in the terminal.
+It only needs Claude Code's hooks, which work with every plan and provider, and it
+makes the speech on your Mac.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Athreyas/claudible/main/docs/images/how-it-works.svg" alt="Flow diagram: Claude Code reply, Stop hook, cleaning, voice, speakers; a new prompt stops the speech" width="900">
@@ -379,6 +390,7 @@ If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_
 - **Kokoro runs on the CPU only** (ONNX Runtime with only the CPU execution provider; no GPU or Neural Engine acceleration is used).
 - **The `say` voice is instant.** If Kokoro fails at run time, claudible falls back to `say` and logs why; it does not go silent.
 - Speech starts after Claude Code finishes a reply, not while it is typing.
+- **On a work Mac, your company can turn off your own hooks** (the managed setting `allowManagedHooksOnly`). claudible can't speak then, and it doesn't try to get around it: ask your administrator.
 - **One reading at a time.** All Claude Code sessions share it: when a second session finishes, its reply replaces the one being read, and a new prompt in any session stops the reading.
 
 <a id="privacy"></a>

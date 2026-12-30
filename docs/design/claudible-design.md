@@ -20,6 +20,9 @@ It is a public, open-source project. Name: **claudible** (Claude + audible).
 > Pitch (README, crates.io, brew desc): *Claude Code can listen to you but
 > can't talk back. claudible gives it a voice.*
 
+> Written on December 14, 2026. Claude Code has since added voice calls, in beta on some plans;
+> the README says how the two compare.
+
 ## 2. Goals, non-goals, anti-goals
 
 **Goals**

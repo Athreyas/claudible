@@ -15,6 +15,7 @@ First full release: `cargo install claudible`, with no version to type.
 - The menu follows Apple's guidelines: title-style labels, related items grouped, items dimmed when they can't be used, ⌘Q to quit, and the standard About window.
 - One Voice list instead of separate Voice and Engine submenus. Choosing a voice switches to its engine, and Play Sample is in the same place.
 - Kokoro is switched on when its download finishes, not before, so a failed download leaves your voice alone.
+- The README says who claudible is for now that Claude Code has voice calls of its own on some plans.
 - `claudible` on its own prints the help, and says to run `claudible setup` if you haven't yet. It used to print nothing.
 
 ### Fixed
