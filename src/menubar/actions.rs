@@ -386,6 +386,7 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             match ctx.installer.install_espeak(Some(&paths.log_file)) {
                 Ok(()) => {
                     put(&ESPEAK_JOB, JobStatus::Idle);
+                    put(&HEALTH, Health::Unknown);
                     ctx.notifier
                         .notify(TITLE, "espeak-ng is installed. Kokoro is ready.");
                     Ok(Outcome::Notified)
