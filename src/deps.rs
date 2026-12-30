@@ -68,6 +68,8 @@ pub fn install_espeak(brew: &Path, log: Option<&Path>) -> Result<()> {
     let mut cmd = Command::new(brew);
     cmd.args([verb, "espeak-ng"])
         .env("HOMEBREW_NO_ENV_HINTS", "1")
+        // Not asked for here, and it can take minutes on a full Mac.
+        .env("HOMEBREW_NO_INSTALL_CLEANUP", "1")
         .stdin(Stdio::null());
     if let Some(log) = log {
         let open = || crate::log::open(log);
@@ -84,7 +86,6 @@ pub fn install_espeak(brew: &Path, log: Option<&Path>) -> Result<()> {
             format!("Run `brew {verb} espeak-ng` yourself"),
         )
     })?;
-    phonemize::ask_again();
     let fix = format!("Run `brew {verb} espeak-ng` in a terminal to see why");
     if !status.success() {
         return Err(SezitError::new(
@@ -93,7 +94,18 @@ pub fn install_espeak(brew: &Path, log: Option<&Path>) -> Result<()> {
             fix,
         ));
     }
-    match espeak() {
+    // Just after a copy is replaced, macOS can stop the new one from running for
+    // a moment.
+    let mut found = Espeak::Missing;
+    for wait in [0, 1, 2, 3, 4, 5, 5, 5, 5] {
+        std::thread::sleep(std::time::Duration::from_secs(wait));
+        phonemize::ask_again();
+        found = espeak();
+        if matches!(found, Espeak::Ready(_)) {
+            break;
+        }
+    }
+    match found {
         Espeak::Ready(_) => Ok(()),
         Espeak::Broken(bin, why) => Err(SezitError::new(
             "espeak-ng is installed but doesn't work",
