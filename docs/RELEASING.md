@@ -9,7 +9,7 @@ Nothing here is automatic except what `.github/workflows/release.yml` does when 
 3. **Dry-run the crate.** `cargo publish --dry-run` (builds the packaged crate; uploads nothing). `cargo package --list` shows what ships (45 files, 332.9 KiB, 95.1 KiB compressed at 0.1.0-rc.1; `tests/` is excluded).
 4. **Tag.** `git tag -a v<version> -m "claudible <version>" && git push origin v<version>` (e.g. `v0.1.0-rc.2`) (for a final release, `v0.1.0`). The tag must equal the `Cargo.toml` version prefixed with `v`, or the workflow fails early. Tags containing a `-` are marked as GitHub pre-releases by the workflow.
 5. **Wait for the Release workflow.** It builds `aarch64-apple-darwin`, signs and notarizes if secrets are set, and creates a GitHub Release with `claudible-<version>-aarch64-apple-darwin.tar.gz` and its `.sha256`.
-6. **Update the formula** (see below) and push it to the tap. Skip this for release candidates.
+6. **Update the formula** (see below) and push it to the tap. Skip this for release candidates, and until the tap exists.
 7. **Publish to crates.io** (see below).
 8. **Smoke test** (see below).
 
@@ -46,7 +46,7 @@ Third-party actions are pinned to full commit SHAs with the release tag in a tra
 
 ## Homebrew tap
 
-The tap repository does not exist yet, and **release candidates are not advertised on Homebrew**: skip this section for `0.1.0-rc.1` and do not mention `brew install` in release notes for it (the workflow's release-candidate notes point to `cargo install` instead). **Create the tap before tagging the first final release**: the workflow's notes for tags without a `-` say "Install with Homebrew", so that sentence is only true once the tap exists.
+The tap repository does not exist yet, and **release candidates are not advertised on Homebrew**: skip this section for `0.1.0-rc.1` and do not mention `brew install` in release notes for it (the workflow's release-candidate notes point to `cargo install` instead). The workflow's notes for a final tag say `cargo install claudible`; mention Homebrew there only once the tap exists.
 
 The formula template is `packaging/homebrew-claudible/Formula/claudible.rb`, with placeholder version and sha256.
 
@@ -72,7 +72,7 @@ The formula template is `packaging/homebrew-claudible/Formula/claudible.rb`, wit
 
 On a clean Apple Silicon Mac (or a fresh user account):
 
-1. For a final release: `brew install Athreyas/claudible/claudible` (and separately `cargo install claudible`). For a release candidate: `cargo install claudible --version 0.1.0-rc.1` only.
+1. For a final release: `cargo install claudible` (and separately `brew install Athreyas/claudible/claudible`, once the tap exists). For a release candidate: `cargo install claudible --version 0.1.0-rc.1` only.
 2. `claudible --version` shows the new version.
 3. `claudible setup`, choose the system voice. Run a Claude Code session: the reply is spoken, code is skipped.
 4. `claudible doctor` exits 0. `claudible mute` and the menu bar agree.

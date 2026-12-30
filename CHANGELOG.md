@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.0] - Unreleased
+
+First full release: `cargo install claudible`, with no version to type.
+
+### Changed
+
+- New menu-bar icons, one for speaking and one for muted. They are single-colour, so macOS draws them white or black to match the rest of the menu bar (they were colour emoji).
+- Clicking the icon opens the menu, as in other menu-bar apps. (A left click used to toggle mute, and only a right click opened the menu.) Mute is the first item, and ⌃⌥M still works anywhere.
+- The menu follows Apple's guidelines: title-style labels, related items grouped, items dimmed when they can't be used, ⌘Q to quit, and the standard About window.
+- One Voice list instead of separate Voice and Engine submenus. Choosing a voice switches to its engine, and Play Sample is in the same place.
+- Kokoro is switched on when its download finishes, not before, so a failed download leaves your voice alone.
+- `claudible` on its own prints the help, and says to run `claudible setup` if you haven't yet. It used to print nothing.
+
+### Fixed
+
+- The open menu no longer closes by itself when something changes, such as the download percentage.
+
 ## [0.1.0-rc.4] - 2026-12-15
 
 ### Added

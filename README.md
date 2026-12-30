@@ -1,24 +1,23 @@
 <!--
-  Images below use absolute raw.githubusercontent.com URLs on the main branch, so
+  Images use absolute raw.githubusercontent.com URLs on the main branch, so
   they render on GitHub and crates.io once this branch is merged to main.
-  Until then they show as broken links.
-
-  Real screenshots to add later (not embedded because the files do not exist yet):
-    docs/images/screenshot-menu.png    the real menu-bar icon and right-click menu
-    docs/images/screenshot-doctor.png  `claudible doctor` in a real terminal
 -->
 
 <div align="center">
 
-# 🔊 claudible
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Athreyas/claudible/main/docs/images/icon-dark.svg">
+  <img src="https://raw.githubusercontent.com/Athreyas/claudible/main/docs/images/icon-light.svg" alt="" width="72">
+</picture>
+
+# claudible
 
 **Claude Code can listen to you but can't talk back. claudible gives it a voice.**
 
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
 ![Platform: Apple Silicon](https://img.shields.io/badge/platform-Apple%20Silicon%20macOS-lightgrey)
 ![Language: Rust](https://img.shields.io/badge/language-Rust-orange)
-![Version: 0.1.0-rc.4](https://img.shields.io/badge/version-0.1.0--rc.4-yellow)
-![Status: release candidate](https://img.shields.io/badge/status-release%20candidate-yellow)
+[![crates.io](https://img.shields.io/crates/v/claudible)](https://crates.io/crates/claudible)
 
 </div>
 
@@ -34,12 +33,10 @@ with a click. It is a small Rust command-line tool for Apple Silicon Macs.
 
 ## ⚡ Quick start
 
-> **Release candidate.** `0.1.0-rc.4` is a pre-release, so Cargo installs it only when you ask for the version.
-
 ```sh
-cargo install claudible --version 0.1.0-rc.4   # needs a current Rust, see Install
-claudible setup                                # hooks into Claude Code, asks a few questions
-claudible say-test                             # you should hear a short sample
+cargo install claudible   # needs a current Rust, see Install
+claudible setup           # hooks into Claude Code, asks a few questions
+claudible say-test        # you should hear a short sample
 ```
 
 Then ask Claude Code anything: the next finished reply is spoken. Prefer to have
@@ -63,20 +60,20 @@ your own Claude do it? Jump to [Let your own Claude set it up](#let-your-own-cla
 
 Apple Silicon Macs only (see [Requirements and honest limits](#requirements-and-honest-limits)).
 
-**Release candidate.** Cargo installs a pre-release only when you ask for its version. You need Rust 1.95 or newer (the minimum comes from dependency declarations and has not been tested on 1.95 itself). Install a current toolchain from https://rustup.rs: the `rustc` from a Linux distro or Homebrew is often older.
+You need Rust 1.95 or newer (the minimum comes from dependency declarations and has not been tested on 1.95 itself). Install a current toolchain from https://rustup.rs: the `rustc` from a Linux distro or Homebrew is often older.
 
 Pick the first option that works:
 
 1. From crates.io:
 
    ```sh
-   cargo install claudible --version 0.1.0-rc.4
+   cargo install claudible
    ```
 
 2. From the git tag:
 
    ```sh
-   cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.4
+   cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0
    ```
 
 3. From a clone of the repository (works at any time):
@@ -93,13 +90,13 @@ brew install espeak-ng
 
 The build compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes.
 
-**Homebrew** is planned for the first final release. The tap `Athreyas/claudible` does not exist yet, so there is no `brew install` for the release candidate.
+**Homebrew** is planned. The tap does not exist yet, so there is no `brew install claudible`.
 
 Building from source makes the `ort` crate download a prebuilt ONNX Runtime
 from cdn.pyke.io at **build time**. That is a supply-chain consideration if you
 audit what your builds fetch.
 
-The default system voice does not need espeak-ng. If you choose Kokoro, `claudible setup` (and `claudible kokoro install`) offers to run `brew install espeak-ng` for you, and the menu shows "Install espeak-ng" while it is missing.
+The default system voice does not need espeak-ng. If you choose Kokoro, `claudible setup` (and `claudible kokoro install`) offers to run `brew install espeak-ng` for you, and the menu's Voice list offers to install it while it is missing.
 
 ## 🧭 Setup in detail
 
@@ -117,9 +114,9 @@ What it changes:
 - Writes `~/.config/claudible/config.toml` with your choices.
 - Only if you say yes: writes a login item (a LaunchAgent in `~/Library/LaunchAgents`) that starts the menu-bar app.
 
-The hooks use the absolute path of the claudible binary (once the Homebrew tap exists, for Homebrew installs it will be the stable `bin` path so `brew upgrade` keeps working; not available for the release candidate).
+The hooks use the absolute path of the claudible binary (once a Homebrew tap exists, for Homebrew installs it will be the stable `bin` path so `brew upgrade` keeps working).
 
-The next Claude Code reply is spoken; the hooks speak without the menu-bar app running. The menu-bar app is optional: the login item starts it at your next login, or run `claudible menubar` yourself (it blocks the terminal, so use a spare terminal tab or run it in the background). `claudible say-test` speaks a sample with your current settings.
+The next Claude Code reply is spoken; the hooks speak without the menu-bar app running. The menu-bar app is optional: the login item starts it right away and at every login, or run `claudible menubar` yourself (it blocks the terminal, so use a spare terminal tab or run it in the background). `claudible say-test` speaks a sample with your current settings.
 
 If you chose the system voice first and later run `claudible kokoro install` on its own, switch with `claudible config set engine kokoro`.
 
@@ -130,19 +127,21 @@ If you chose the system voice first and later run `claudible kokoro install` on 
 
 ## 🖱️ Menu bar
 
-The icon shows a speaker (🔊) or a muted speaker (🔇). **Left-click toggles mute; right-click opens the menu.** The menu-bar app is optional; speech works without it.
+The icon is a small voice waveform; a slash runs through it while muted. It is one colour, white or black to match your other menu-bar icons. Click it to open the menu. The menu-bar app is optional; speech works without it.
 
 No icon in the menu bar? If your menu bar is full, macOS parks overflow status items off-screen (observed on macOS 26.7 with the icon placed far outside the visible display area). Quit or hide other menu-bar items or use a menu-bar manager. Speech and the hooks work without the icon; `claudible mute`, `unmute`, `toggle` and `stop` work from a terminal.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Athreyas/claudible/main/docs/images/menu.svg" alt="Illustration of the claudible menu-bar icon and right-click menu with its submenus" width="900">
+  <img src="https://raw.githubusercontent.com/Athreyas/claudible/main/docs/images/menu.svg" alt="Illustration of the claudible menu-bar icon, its menu and its submenus" width="900">
   <br><sub>Illustration based on the real menu labels, in the default state. Not a screenshot.</sub>
 </p>
 
-- Mute voice / Unmute voice, Stop current reading, Repeat last reply (each shows its keyboard shortcut)
-- Voice (the speaking voices for the current engine; sound-effect voices are left out), Speed (Slow, Normal, Fast, Faster), Engine (System voice, Kokoro voice, or "Download Kokoro voice..." when the model is absent), Read (Final answer, Everything since my prompt, Short summary)
-- Speak 'code block skipped' notice, Save transcripts to Markdown
-- Test voice, Start at login, Run doctor..., About claudible, Quit claudible
+- **Mute** (or Unmute), **Stop Reading** and **Repeat Last Reply**, each with its keyboard shortcut. Stop Reading is dimmed when nothing is being read.
+- **Voice**: every voice in one list. The natural Kokoro voices come first (or the download, until you have them), then the system voices. Choosing one is all it takes to switch. Play Sample lets you hear it.
+- **Speed**: Slow, Normal, Fast, Faster.
+- **Read Aloud**: Final Answer, Everything Since My Prompt or Short Summary, and whether to announce skipped code.
+- **Save Transcripts** and **Open at Login**.
+- **Check for Problems**, **About Claudible**, **Quit Claudible**.
 
 The menu and `claudible` commands read and write the same files, so a `claudible mute` in a terminal is reflected in the menu.
 
@@ -156,7 +155,7 @@ claudible say-test --voice "Daniel"        # hear one without changing anything
 claudible config set voice "Daniel"        # choose it (Kokoro: config set kokoro_voice am_adam)
 ```
 
-**For a natural, human-sounding voice, use Kokoro.** `claudible voices --engine kokoro` lists its English voices with the most natural first (Heart, Bella, Nicole, Emma, Michael, Fenrir, Puck, George, Fable, following the grades in the Kokoro model card); the rest are under "More voices" in the menu. Before the model is downloaded, the menu's Voice submenu offers the download and previews these names, and the system voice is used meanwhile. Try one with `claudible say-test --voice bm_george` even while the system voice is active.
+**For a natural, human-sounding voice, use Kokoro.** `claudible voices --engine kokoro` lists its English voices with the most natural first (Heart, Bella, Nicole, Emma, Michael, Fenrir, Puck, George, Fable, following the grades in the Kokoro model card); the rest are under "More Natural Voices" in the menu. Until the model is downloaded, the menu's Voice list offers the download and the system voice is used. Try one with `claudible say-test --voice bm_george` even while the system voice is active.
 
 Sound-effect voices (Bells, Bubbles, Zarvox...) and non-English Kokoro voices are hidden; `--all` shows them. Better system voices (Premium and Enhanced) can be added in System Settings > Accessibility > Spoken Content > System voice > Manage Voices.
 
@@ -183,11 +182,11 @@ claudible upgrade --check   # is there a newer version?
 claudible upgrade           # install it and restart the menu-bar app
 ```
 
-The menu-bar app also tells you: when a newer release exists, the top of its menu shows "Update available: <version> – Install", which runs `claudible upgrade` for you.
+The menu-bar app also tells you: when a newer release exists, the top of its menu shows "Update to Claudible <version>", which runs `claudible upgrade` for you.
 
 `upgrade` asks crates.io for the newest release (a release candidate also follows newer release candidates; a stable version only stable ones), runs `cargo install claudible --version <new> --locked`, and restarts the menu-bar app if it is running. Hooks, settings, the Kokoro model and transcripts are kept; there is no need to run `setup` again. A Homebrew install is pointed to `brew upgrade claudible`.
 
-Coming from 0.1.0-rc.1, which has no `upgrade` command, upgrade once by hand: `cargo install claudible --version 0.1.0-rc.4 --locked`, then quit and restart the menu-bar app (`claudible menubar`).
+Coming from 0.1.0-rc.1, which has no `upgrade` command, upgrade once by hand: `cargo install claudible --locked`, then quit and restart the menu-bar app (`claudible menubar`).
 
 <a id="let-your-own-claude-set-it-up"></a>
 
@@ -206,13 +205,13 @@ If `claudible doctor` then reports that another speaker hook would double-read, 
 ### 1. Install and verify
 
 ```text
-This will install claudible 0.1.0-rc.4 (a release candidate that makes Claude Code speak its replies) and add two hooks to ~/.claude/settings.json: a Stop hook (claudible speak) and a UserPromptSubmit hook (claudible stop). Ask me before you install anything with brew and before anything destructive.
+This will install claudible (it makes Claude Code speak its replies) and add two hooks to ~/.claude/settings.json: a Stop hook (claudible speak) and a UserPromptSubmit hook (claudible stop). Ask me before you install anything with brew and before anything destructive.
 
 1. Show me the hooks section of ~/.claude/settings.json now (or say there is no file), so we have a "before".
 2. Check I have an Apple Silicon Mac (uname -m should print arm64) and a Rust toolchain (cargo --version, Rust 1.95 or newer; that minimum comes from dependency declarations and has not been tested on 1.95 itself). If cargo is missing or older, stop and tell me to install a current toolchain from https://rustup.rs; do not install Rust without asking.
 3. Warn me first: the install compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes. Run it with a long timeout or in the background, and tell me while it runs. Try these in order and stop at the first that works:
-   a. cargo install claudible --version 0.1.0-rc.4
-   b. cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0-rc.4
+   a. cargo install claudible
+   b. cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0
    c. With my OK: git clone https://github.com/Athreyas/claudible /tmp/claudible-src && cargo install --path /tmp/claudible-src
 4. Run: claudible setup </dev/null
    It skips all four questions, keeps the current engine, and still installs the two hooks with a backup at ~/.claude/settings.json.claudible-bak (created only if a settings.json existed and no backup existed yet).
@@ -281,7 +280,7 @@ Warn me first, in plain words: transcripts may contain code, file contents and s
 This will diagnose why claudible is silent or reads replies twice. It only reads state at first; it changes something only after I say yes. Ask me before anything destructive.
 
 1. Run: claudible doctor   and report every line, including the fix it prints for any failing check.
-2. Check the mute flag: the file ~/.config/claudible/muted exists while muted (ls ~/.config/claudible/muted). The menu-bar icon shows a muted speaker in that state. If I am muted, ask me, then run: claudible unmute
+2. Check the mute flag: the file ~/.config/claudible/muted exists while muted (ls ~/.config/claudible/muted). The menu-bar icon has a slash through it in that state. If I am muted, ask me, then run: claudible unmute
 3. Run: claudible say-test   and ask me whether I heard it.
 4. Read the end of the log: tail -n 30 ~/.local/state/claudible/claudible.log   (hooks never print into Claude Code, so failures go there). If Kokoro is selected but espeak-ng or the model is missing, claudible falls back to the system voice; tell me.
 5. Double reading: doctor reports "No other speakers that would double-read" as failed when an older speaker hook (such as an old script) is still in ~/.claude/settings.json. Show me that hook and its command. Do NOT remove it on your own. If I agree, I will run claudible setup in my own terminal and accept the removal question (a backup of settings.json from before claudible's first install is kept at settings.json.claudible-bak), or you may remove just that one hook entry after showing me the exact before and after and getting my explicit OK. (Doctor's own fix line assumes a terminal.)
@@ -384,10 +383,10 @@ If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_
 ## 🔒 Privacy
 
 - No telemetry. No accounts. Nothing is sent anywhere.
-- Network access happens only when you ask for it: the Kokoro model download (`claudible setup` or `claudible kokoro install`, from github.com) and `claudible upgrade` (asks crates.io for the latest version, then runs `cargo install`). The menu-bar app also asks crates.io for a newer version about 20 seconds after it starts and then every 6 hours (a plain request for the public version list, nothing about you), and shows "Update available" in the menu. Turn that off with `claudible config set check_updates false`.
+- Network access happens only when you ask for it: the Kokoro model download (`claudible setup` or `claudible kokoro install`, from github.com) and `claudible upgrade` (asks crates.io for the latest version, then runs `cargo install`). The menu-bar app also asks crates.io for a newer version about 20 seconds after it starts and then every 6 hours (a plain request for the public version list, nothing about you), and offers the update in the menu. Turn that off with `claudible config set check_updates false`.
 - Everything else runs locally: reading the transcript, cleaning the text, speech.
 - **Transcripts may contain code and secrets.** The archive is opt-in and off by default. When on, folders are created with mode 0700 and files with 0600. Transcripts are never uploaded and never deleted by claudible.
-- The text of the latest reply is kept in `~/.local/state/claudible/last.txt` so "Repeat last reply" works. State files (last reply, speaker pid, log) are created with mode 0600 inside a 0700 directory.
+- The text of the latest reply is kept in `~/.local/state/claudible/last.txt` so "Repeat Last Reply" works. State files (last reply, speaker pid, log) are created with mode 0600 inside a 0700 directory.
 - The default archive location is under `~/Documents`, so macOS may show a privacy prompt for your terminal app the first time transcripts are saved. Allow it, or pick another folder with `claudible config set archive_dir /path`.
 
 ## ❓ Troubleshooting
@@ -396,7 +395,7 @@ If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_
 <summary>Common problems and fixes</summary>
 
 - **Run `claudible doctor` first.** It lists what is wrong and how to fix it.
-- **Nothing is spoken.** Check you are not muted (run `claudible unmute`, or look for 🔇 in the menu bar). Check `claudible doctor` shows both hooks installed. Try `claudible say-test`. Then read the log: `~/.local/state/claudible/claudible.log`. Hooks never print into Claude Code, so the log is where failures go. If Kokoro is selected but espeak-ng or the model is missing, claudible falls back to the system voice.
+- **Nothing is spoken.** Check you are not muted (run `claudible unmute`, or look for a slash through the menu-bar icon). Check `claudible doctor` shows both hooks installed. Try `claudible say-test`. Then read the log: `~/.local/state/claudible/claudible.log`. Hooks never print into Claude Code, so the log is where failures go. If Kokoro is selected but espeak-ng or the model is missing, claudible falls back to the system voice.
 - **Replies are read twice.** An older speaker hook (such as a previous script) is still in `~/.claude/settings.json`. Re-run `claudible setup` and accept the removal, or remove it by hand. `claudible doctor` flags this.
 - **A reading will not stop or you want silence now.** `claudible stop`, or `claudible mute` to also keep later replies quiet. This is the same flag as the menu's mute item.
 - **No icon in the menu bar?** If your menu bar is full, macOS parks overflow status items off-screen (observed on macOS 26.7 with the icon placed far outside the visible display area). Quit or hide other menu-bar items or use a menu-bar manager. Speech and the hooks work without the icon; `claudible mute`, `unmute`, `toggle` and `stop` work from a terminal.
@@ -431,11 +430,11 @@ removes claudible's hooks from `~/.claude/settings.json` (only entries that run 
 - `claudible uninstall --purge` also deletes the downloaded Kokoro models.
 - `claudible uninstall --restore-backup` restores `settings.json.claudible-bak` instead of removing hooks. The backup is created only if none exists and is never deleted by `uninstall`, so it holds your settings as of the **first** install. **Restoring it discards all changes made to `settings.json` since that first install.**
 - `uninstall` leaves `settings.json.claudible-bak` behind. Transcripts you saved are never deleted.
-- Remove the program itself with `cargo uninstall claudible` (or `brew uninstall claudible` once the Homebrew tap exists; not available for the release candidate).
+- Remove the program itself with `cargo uninstall claudible`.
 
 ## 🚧 Status
 
-This is **v0.1.0-rc.4**, a release candidate, published on crates.io and as a GitHub pre-release.
+This is **v0.1.0**, the first full release.
 
 Verified:
 
@@ -443,8 +442,9 @@ Verified:
 - An acceptance script (`scripts/acceptance.sh`) that, in scratch directories with a fake `say`, checks that `setup` then `uninstall` leaves `settings.json` semantically identical, that mute and config work through the CLI, that code, paths and backticks are not spoken, that `stop` ends a reading, and the `doctor` exit codes.
 - Phonemizer parity: with the real `espeak-ng`, the Kokoro token IDs match the reference implementation on 20 of 20 test sentences.
 - Real Kokoro model synthesis runs and produces audio.
-- CI (format, clippy, tests) runs on GitHub's Apple Silicon runners; the release workflow builds, packages and publishes the GitHub pre-release.
+- CI (format, clippy, tests) runs on GitHub's Apple Silicon runners; the release workflow builds, packages and publishes the GitHub release.
 - `cargo install` from crates.io builds and runs (checked for each release candidate in a clean install directory).
+- A plain `cargo install` of this version builds on a clean Apple Silicon Mac, and the menu, its submenus, muting and quitting were exercised there by a script.
 
 Not verified yet:
 

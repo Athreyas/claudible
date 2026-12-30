@@ -125,7 +125,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           PRE=""
-          NOTES="See CHANGELOG.md. Apple Silicon Macs only. Install with Homebrew or download the tarball."
+          NOTES="See CHANGELOG.md. Apple Silicon Macs only. Install with: cargo install claudible"
           case "$GITHUB_REF_NAME" in
             *-*)
               PRE="--prerelease"
