@@ -4,6 +4,7 @@ use super::voices::{kokoro_label, kokoro_split, VoiceCache, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
 use crate::paths::Paths;
 use crate::shortcuts::Shortcuts;
+use crate::upgrade::Renewal;
 use crate::{login_item, models, mute};
 use std::path::PathBuf;
 
@@ -68,8 +69,7 @@ pub struct MenuState {
     pub check_updates: bool,
     pub update_check: UpdateCheck,
     pub connection: Connection,
-    /// How to get a new version, if this copy can't upgrade itself.
-    pub upgrade_by_hand: Option<&'static str>,
+    pub renewal: Renewal,
     pub health: Health,
 }
 
@@ -101,7 +101,7 @@ impl Default for MenuState {
             check_updates: true,
             update_check: UpdateCheck::Never,
             connection: Connection::Here,
-            upgrade_by_hand: None,
+            renewal: Renewal::Itself,
             health: Health::Unknown,
         }
     }
@@ -148,7 +148,7 @@ impl MenuState {
             check_updates: cfg.check_updates,
             update_check: super::actions::update_check(),
             connection: Connection::load(paths),
-            upgrade_by_hand: crate::upgrade::this_install().by_hand(),
+            renewal: crate::upgrade::this_install().renewal(),
             health: super::actions::health(),
         }
     }
@@ -293,7 +293,7 @@ fn header(label: &str) -> Item {
 /// The update row at the top of the menu, when a newer version exists.
 fn update_item(s: &MenuState) -> Option<Item> {
     let v = s.update.as_ref()?;
-    if s.upgrade_by_hand.is_some() {
+    if s.renewal != Renewal::Itself {
         // Settings says how, under Updates.
         return Some(entry(&format!("Claudible {v} Is Available"), Action::Settings).into());
     }

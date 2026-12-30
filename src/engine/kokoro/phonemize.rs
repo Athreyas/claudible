@@ -15,9 +15,9 @@ pub trait Phonemizer: Send + Sync {
     fn phonemize(&self, text: &str) -> Result<String>;
 }
 
-/// `espeak-ng` in the usual Homebrew folders, then on `PATH`.
+/// The `espeak-ng` that the Mac app carries, else the one from Homebrew.
 pub fn find_espeak() -> Option<PathBuf> {
-    crate::tools::homebrew("espeak-ng")
+    crate::bundle::helper("espeak-ng").or_else(|| crate::tools::homebrew("espeak-ng"))
 }
 
 /// Punctuation espeak would drop; we keep it, as Kokoro's vocabulary has it.
@@ -197,7 +197,11 @@ impl EspeakCli {
                 "Install it with `brew install espeak-ng`",
             )
         };
-        let mut child = Command::new(&self.bin)
+        let mut cmd = Command::new(&self.bin);
+        if let Some(data) = crate::bundle::helper_data(&self.bin) {
+            cmd.env("ESPEAK_DATA_PATH", data);
+        }
+        let mut child = cmd
             .args(["-q", "-b", "1", "-v", "en-us", "--ipa"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

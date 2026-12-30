@@ -3,7 +3,7 @@
 //! window and the command line always agree. Main thread only.
 use super::actions::{Action, Health, TITLE};
 use super::icon;
-use super::model::MenuState;
+use super::model::{Connection, MenuState};
 use super::panes::{self, Offer};
 use super::voices::{kokoro_label, kokoro_split, SYSTEM_DEFAULT};
 use crate::config::{EngineKind, ReadMode, Speed};
@@ -903,6 +903,8 @@ fn show_play(rows: &[VoiceRow], playing: Option<&(String, Instant)>) {
 
 fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
     let pane = ui.pane();
+    let welcome = welcome(ui);
+    pane.addArrangedSubview(&welcome);
     pane.addArrangedSubview(&ui.rows(&[&*ui.switch(
         "Open at Login",
         "Replies are read aloud even when the menu bar icon is closed.",
@@ -931,6 +933,13 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         title.setStringValue(&NSString::from_str(state));
         note.setStringValue(&NSString::from_str(why));
         connect.setTitle(&NSString::from_str(button));
+        // Return's button is the coloured one: the thing to do first.
+        connect.setKeyEquivalent(&NSString::from_str(if s.connection == Connection::None {
+            "\r"
+        } else {
+            ""
+        }));
+        welcome.setHidden(s.connection != Connection::None);
     });
     ui.follow(&check_note, &check, |s| Some(panes::health(s)));
     let tick = symbol_image("checkmark", &NSString::from_str("Passed"));
@@ -963,6 +972,23 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         )],
     );
     pane
+}
+
+/// What to do first, shown until Claude Code is connected.
+fn welcome(ui: &Ui) -> Retained<NSStackView> {
+    let row = ui.stack(NSUserInterfaceLayoutOrientation::Horizontal, 14.0);
+    if let Some(image) = app_image(56) {
+        let icon = NSImageView::imageViewWithImage(&image, ui.mtm);
+        icon.setTranslatesAutoresizingMaskIntoConstraints(false);
+        row.addArrangedSubview(&icon);
+    }
+    let title = ui.label(&format!("Welcome to {TITLE}"));
+    title.setFont(Some(&NSFont::boldSystemFontOfSize(17.0)));
+    row.addArrangedSubview(&ui.titled(
+        &title,
+        &ui.note("Connect Claude Code below, then choose a voice under Voice."),
+    ));
+    row
 }
 
 fn confirm_uninstall(mtm: MainThreadMarker) -> bool {

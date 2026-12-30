@@ -186,7 +186,7 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> claudible::Result<()> {
     if check {
         match kind {
             InstallKind::Homebrew => println!("Upgrade with: brew upgrade claudible"),
-            InstallKind::App => println!("Download the new version and replace this app with it."),
+            InstallKind::App => println!("Download it from: {}", upgrade::DOWNLOADS),
             _ => println!("Upgrade with: claudible upgrade"),
         }
         return Ok(());
@@ -203,7 +203,7 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> claudible::Result<()> {
             return Err(claudible::ClaudibleError::new(
                 "The app can't upgrade itself yet",
                 format!("{} is a downloaded app", bin.display()),
-                "Download the new version and replace this app with it",
+                format!("Download it from {}", upgrade::DOWNLOADS),
             ))
         }
         InstallKind::Other => {

@@ -19,6 +19,21 @@ pub fn app_of(exe: &Path) -> Option<&Path> {
         .then_some(app)
 }
 
+/// A program that the Mac app carries.
+pub fn helper(name: &str) -> Option<PathBuf> {
+    let path = app_of(this_program())?.join("Contents/Helpers").join(name);
+    path.is_file().then_some(path)
+}
+
+/// The folder of data that a program carried by the app needs.
+pub fn helper_data(helper: &Path) -> Option<PathBuf> {
+    let contents = helper.parent()?.parent()?;
+    let dir = contents
+        .join("Resources")
+        .join(format!("{}-data", helper.file_name()?.to_str()?));
+    (contents.ends_with("Contents") && dir.is_dir()).then_some(dir)
+}
+
 /// Whether the app is somewhere it won't stay. macOS runs a download that was
 /// never moved from a hidden, random folder, and a disk image goes away: hooks
 /// that point there would stop working.
@@ -43,6 +58,18 @@ mod tests {
         assert_eq!(app("/Users/me/.cargo/bin/claudible"), None);
         assert_eq!(app("/tmp/x/Contents/MacOS/claudible"), None);
         assert_eq!(app("claudible"), None);
+    }
+
+    #[test]
+    fn finds_a_helpers_data_only_inside_an_app() {
+        let d = tempfile::tempdir().unwrap();
+        let contents = d.path().join("X.app/Contents");
+        let data = contents.join("Resources/espeak-ng-data");
+        let helper = contents.join("Helpers/espeak-ng");
+        assert_eq!(helper_data(&helper), None);
+        std::fs::create_dir_all(&data).unwrap();
+        assert_eq!(helper_data(&helper), Some(data));
+        assert_eq!(helper_data(Path::new("/opt/homebrew/bin/espeak-ng")), None);
     }
 
     #[test]

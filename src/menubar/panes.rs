@@ -1,7 +1,7 @@
 //! What the settings window says for a given state. Pure, like `model`.
 use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
 use super::model::{Connection, MenuState};
-use crate::upgrade::InstallKind;
+use crate::upgrade::{InstallKind, Renewal};
 use std::path::Path;
 
 /// A line of text about something under way, and the button beside it.
@@ -59,17 +59,17 @@ pub fn updates(s: &MenuState) -> Offer {
             format!("The update did not finish: {why}"),
             Some(("Try Again", Action::Upgrade)),
         ),
-        (_, Some(v)) if s.upgrade_by_hand.is_some() => offer(
-            format!(
-                "Version {v} is out. {}",
-                s.upgrade_by_hand.unwrap_or_default()
+        (_, Some(v)) => match s.renewal {
+            Renewal::Itself => offer(
+                format!("Version {v} is ready to install."),
+                Some(("Update", Action::Upgrade)),
             ),
-            None,
-        ),
-        (_, Some(v)) => offer(
-            format!("Version {v} is ready to install."),
-            Some(("Update", Action::Upgrade)),
-        ),
+            Renewal::Download => offer(
+                format!("Version {v} is out. Drag it over this copy in Applications."),
+                Some(("Download", Action::OpenDownloads)),
+            ),
+            Renewal::ByHand(how) => offer(format!("Version {v} is out. {how}"), None),
+        },
         (_, None) => match s.update_check {
             UpdateCheck::Never => offer(
                 "Not checked since the app was opened.",
@@ -204,15 +204,22 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_that_cannot_upgrade_itself_says_how() {
-        let s = MenuState {
-            update: Some("9.9.9".into()),
-            upgrade_by_hand: InstallKind::App.by_hand(),
-            ..MenuState::default()
+    fn each_kind_of_copy_says_how_it_gets_a_new_version() {
+        let with = |kind: InstallKind| {
+            updates(&MenuState {
+                update: Some("9.9.9".into()),
+                renewal: kind.renewal(),
+                ..MenuState::default()
+            })
         };
-        let o = updates(&s);
-        assert!(o.text.contains("9.9.9") && o.text.contains("Download"));
-        assert_eq!(o.button, None);
+        let button = |kind| with(kind).button.map(|(_, a)| a);
+        assert_eq!(
+            button(InstallKind::Cargo("/c".into())),
+            Some(Action::Upgrade)
+        );
+        assert_eq!(button(InstallKind::App), Some(Action::OpenDownloads));
+        assert_eq!(button(InstallKind::Homebrew), None);
+        assert!(with(InstallKind::Homebrew).text.contains("brew upgrade"));
     }
 
     #[test]
