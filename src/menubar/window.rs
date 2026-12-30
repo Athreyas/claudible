@@ -350,7 +350,7 @@ impl Ui {
     fn choices(
         &self,
         name: &str,
-        options: Vec<(&str, Action)>,
+        options: Vec<(&'static str, Action)>,
         pick: fn(&MenuState) -> usize,
     ) -> Retained<NSSegmentedControl> {
         let labels: Vec<_> = options.iter().map(|(l, _)| NSString::from_str(l)).collect();
