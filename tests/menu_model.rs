@@ -180,8 +180,8 @@ fn labels_follow_apples_menu_style() {
                 "not title case: {l}"
             );
         }
-        // Nothing here asks for more input, so no label ends in an ellipsis.
-        assert!(!l.ends_with('\u{2026}'), "{l}");
+        // Only what opens a window to choose more in ends in an ellipsis.
+        assert_eq!(l.ends_with('\u{2026}'), l == "Settings\u{2026}", "{l}");
     }
     assert_eq!(all.last().unwrap(), "Quit Claudible");
 }
