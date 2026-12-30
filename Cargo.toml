@@ -44,10 +44,53 @@ global-hotkey = "0.11"
 semver = "1"
 console = "0.16"
 
-# Already used by tray-icon and tao; needed directly to bring the About window
-# to the front.
+# Already used by tray-icon and tao; needed directly for the settings window and
+# to bring the About window to the front.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "NSAccessibility",
+    "NSAccessibilityProtocols",
+    "NSApplication",
+    "NSBox",
+    "NSButton",
+    "NSButtonCell",
+    "NSCell",
+    "NSClipView",
+    "NSColor",
+    "NSControl",
+    "NSFont",
+    "NSFontDescriptor",
+    "NSGraphics",
+    "NSImage",
+    "NSLayoutAnchor",
+    "NSLayoutConstraint",
+    "NSProgressIndicator",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSScrollView",
+    "NSSegmentedControl",
+    "NSStackView",
+    "NSTabView",
+    "NSTabViewController",
+    "NSTabViewItem",
+    "NSText",
+    "NSTextField",
+    "NSUserInterfaceLayout",
+    "NSView",
+    "NSViewController",
+    "NSWindow",
+    "NSWorkspace",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSGeometry",
+    "NSObject",
+    "NSString",
+] }
 
 [dev-dependencies]
 tempfile = "3"

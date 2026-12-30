@@ -6,6 +6,8 @@ pub mod icon;
 pub mod lock;
 pub mod model;
 pub mod voices;
+#[cfg(target_os = "macos")]
+pub mod window;
 
 use crate::log::log;
 use crate::models::RealInstaller;
@@ -19,6 +21,8 @@ use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use model::{build, same_shape, Item, MenuModel, MenuState};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tao::event::{Event, StartCause};
@@ -168,6 +172,18 @@ fn show_about(menu: &Menu) {
 
 #[cfg(not(target_os = "macos"))]
 fn show_about(_menu: &Menu) {}
+
+/// The shortcuts that work while a window of ours is in front. A menu-bar app
+/// shows no menu bar, but macOS still looks here for ⌘W.
+#[cfg(target_os = "macos")]
+fn window_shortcuts() -> Menu {
+    let menu = Menu::new();
+    let file = Submenu::new("File", true);
+    let _ = file.append(&PredefinedMenuItem::close_window(None));
+    let _ = menu.append(&file);
+    menu.init_for_nsapp();
+    menu
+}
 
 /// The menu as last shown, with what a click on each item does.
 struct LiveMenu {
@@ -464,6 +480,8 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
     let mut hotkeys: Option<Hotkeys> = None;
     let mut live: Option<LiveMenu> = None;
     let mut about: Option<Menu> = None;
+    #[cfg(target_os = "macos")]
+    let mut settings: Option<(window::SettingsWindow, Menu)> = None;
     let mut current = initial;
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
@@ -498,6 +516,10 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
                     if let Some(hk) = &mut hotkeys {
                         hk.apply(&current.shortcuts, &paths, selftest);
                     }
+                    #[cfg(target_os = "macos")]
+                    if let Some((w, _)) = &settings {
+                        w.update(&current);
+                    }
                 }
             }
             Event::UserEvent(Ev::Hotkey(id)) => {
@@ -507,6 +529,19 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
             }
             Event::UserEvent(Ev::Menu(e)) => match live.as_ref().and_then(|l| l.ids.get(&e.id)) {
                 Some(Action::Quit) => *flow = ControlFlow::Exit,
+                #[cfg(target_os = "macos")]
+                Some(Action::Settings) => {
+                    if settings.is_none() {
+                        let (paths, bin, proxy, cache) =
+                            (paths.clone(), bin.clone(), proxy.clone(), cache.clone());
+                        let send = move |a| dispatch(a, &paths, &bin, &proxy, &cache);
+                        settings = window::SettingsWindow::new(Rc::new(send), &current)
+                            .map(|w| (w, window_shortcuts()));
+                    }
+                    if let Some((w, _)) = &settings {
+                        w.open(&current);
+                    }
+                }
                 Some(Action::About) => show_about(about.get_or_insert_with(about_menu)),
                 Some(a) => dispatch(a.clone(), &paths, &bin, &proxy, &cache),
                 None => {}

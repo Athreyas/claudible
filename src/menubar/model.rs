@@ -105,7 +105,7 @@ impl MenuState {
 
     /// The engine a reply is spoken with now: without its model, Kokoro
     /// falls back to the system voice.
-    fn speaking_engine(&self) -> EngineKind {
+    pub fn speaking_engine(&self) -> EngineKind {
         if self.model_installed {
             self.engine
         } else {
@@ -427,6 +427,9 @@ pub fn build(s: &MenuState) -> MenuModel {
         check("Save Transcripts", s.archive_enabled, Action::ToggleArchive),
         check("Open at Login", s.login_enabled, Action::ToggleLoginItem),
         Item::Separator,
+        entry("Settings\u{2026}", Action::Settings)
+            .shortcut(&Some("cmd+,".to_string()))
+            .into(),
         entry("Check for Problems", Action::RunDoctor).into(),
         entry("About Claudible", Action::About).into(),
         entry("Quit Claudible", Action::Quit)

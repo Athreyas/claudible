@@ -283,6 +283,8 @@ dependencies = [
  "hound",
  "libc",
  "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "ort",
  "regex",
  "semver",

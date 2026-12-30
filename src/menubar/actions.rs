@@ -29,8 +29,11 @@ pub enum Action {
     ToggleCodeNotice,
     ToggleArchive,
     TestVoice,
+    /// Play a sample of this voice without choosing it.
+    PlayVoice(String),
     ToggleLoginItem,
     RunDoctor,
+    Settings,
     About,
     Quit,
 }
@@ -53,6 +56,7 @@ pub enum Outcome {
     Notified,
     /// For the menu-bar loop to do: it owns the main thread.
     ShowAbout,
+    ShowSettings,
     Quit,
 }
 
@@ -274,6 +278,10 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             .spawner
             .spawn(&ctx.bin, &["say-test"])
             .map(|_| Outcome::Spawned),
+        Action::PlayVoice(name) => ctx
+            .spawner
+            .spawn(&ctx.bin, &["say-test", "--voice", &name])
+            .map(|_| Outcome::Spawned),
         Action::SetVoice(engine, name) => update_config(paths, |c| {
             c.engine = engine;
             if engine == EngineKind::Kokoro {
@@ -361,6 +369,7 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             ctx.notifier.notify(TITLE, &doctor_summary(paths));
             Ok(Outcome::Notified)
         }
+        Action::Settings => Ok(Outcome::ShowSettings),
         Action::About => Ok(Outcome::ShowAbout),
         Action::Quit => Ok(Outcome::Quit),
     }
