@@ -70,6 +70,7 @@ pub fn run_uninstall(
         &paths.log_file,
         &crate::log::old_log(paths),
         &paths.last_reply,
+        &paths.state_dir.join("heard.json"),
     ] {
         note(remove_file(f));
     }

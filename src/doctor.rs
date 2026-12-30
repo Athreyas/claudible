@@ -1,4 +1,5 @@
 use crate::config::{Config, EngineKind};
+use crate::heard::{self, Outcome};
 use crate::paths::Paths;
 use crate::{hooks, login_item, setup};
 use std::path::Path;
@@ -63,6 +64,31 @@ fn our_events(settings: &Path) -> Vec<String> {
     out
 }
 
+/// Whether the Mac itself is silent. Unknown counts as on.
+fn sound_is_off() -> bool {
+    std::process::Command::new(crate::tools::system("/usr/bin/osascript"))
+        .args(["-e", "get volume settings"])
+        .output()
+        .is_ok_and(|o| {
+            let s = String::from_utf8_lossy(&o.stdout);
+            s.contains("output muted:true") || s.contains("output volume:0,")
+        })
+}
+
+fn last_reply_line(paths: &Paths) -> String {
+    match heard::last(paths).map(|h| h.outcome) {
+        None => "No reply from Claude Code yet: ask it something, and restart sessions that were open before setup".to_string(),
+        Some(Outcome::Read) => "The last reply from Claude Code was read aloud".to_string(),
+        Some(Outcome::Muted) => "The last reply from Claude Code came while muted".to_string(),
+        Some(Outcome::Nothing) => {
+            "The last reply from Claude Code had nothing to read aloud".to_string()
+        }
+        Some(Outcome::Failed(why)) => {
+            format!("The last reply from Claude Code could not be read: {why}")
+        }
+    }
+}
+
 pub fn doctor(paths: &Paths) -> Vec<Check> {
     let mut out = Vec::new();
     out.push(check(
@@ -90,6 +116,25 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
             .clone()
             .unwrap_or_else(|| "Run `sezit setup`".to_string());
         out.push(check(label, ok, &fix));
+    }
+
+    let blocked = hooks::blocked(&paths.claude_settings, Path::new(hooks::MANAGED_DIR))
+        .or_else(|| hooks::blocked_by_profile().then_some(hooks::Blocked::Organization));
+    match blocked {
+        Some(hooks::Blocked::Organization) => out.push(check(
+            "Claude Code runs your own hooks",
+            false,
+            "Your organization's settings only allow its own hooks, so Claude Code can't run sezit. Whoever manages Claude Code there can allow it",
+        )),
+        Some(hooks::Blocked::Off) => out.push(check(
+            "Claude Code runs your own hooks",
+            false,
+            &format!(
+                "Take `disableAllHooks` out of {}",
+                paths.claude_settings.display()
+            ),
+        )),
+        None => {}
     }
 
     let missing: Vec<_> = hooks::our_programs(&paths.claude_settings)
@@ -127,6 +172,14 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
         Path::new("/usr/bin/say").exists(),
         "Install or restore macOS's say command (/usr/bin/say)",
     ));
+
+    if sound_is_off() {
+        out.push(check(
+            "This Mac's sound is on",
+            false,
+            "Turn the volume up, or unmute it",
+        ));
+    }
 
     match scan {
         Ok(refs) => out.push(check(
@@ -188,6 +241,11 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
             fix: None,
         });
     }
+    out.push(Check {
+        name: format!("{} (informational)", last_reply_line(paths)),
+        ok: true,
+        fix: None,
+    });
     let running = crate::menubar::lock::is_held(paths);
     out.push(Check {
         name: if running {

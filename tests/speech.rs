@@ -630,3 +630,30 @@ fn the_reply_reaches_say_through_a_pipe() {
     assert!(!args.contains("Private"), "{args}");
     assert!(!text().contains("[["), "{}", text());
 }
+
+#[test]
+fn what_became_of_the_last_reply_is_kept() {
+    use sezit::heard::{forget, last, Outcome};
+    let (d, p) = setup();
+    let t = d.path().join("t.jsonl");
+    std::fs::write(
+        &t,
+        r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}"#,
+    )
+    .unwrap();
+    let hook = hook_for_path(&t);
+    let run = |hook: &str| {
+        run_hook(hook.as_bytes(), &p, &Config::default(), &Fake::default());
+        last(&p).unwrap().outcome
+    };
+    assert_eq!(last(&p), None);
+    assert_eq!(run(&hook), Outcome::Read);
+    sezit::mute::set_muted(&p, true).unwrap();
+    assert_eq!(run(&hook), Outcome::Muted);
+    sezit::mute::set_muted(&p, false).unwrap();
+    std::fs::write(&t, "").unwrap();
+    assert_eq!(run(&hook), Outcome::Nothing);
+    assert!(matches!(run("not json"), Outcome::Failed(_)));
+    forget(&p);
+    assert_eq!(last(&p), None);
+}
