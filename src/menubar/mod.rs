@@ -5,7 +5,10 @@ pub mod actions;
 pub mod icon;
 pub mod lock;
 pub mod model;
+pub mod panes;
 pub mod voices;
+#[cfg(target_os = "macos")]
+pub mod window;
 
 use crate::log::log;
 use crate::models::RealInstaller;
@@ -19,6 +22,8 @@ use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use model::{build, same_shape, Item, MenuModel, MenuState};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tao::event::{Event, StartCause};
@@ -44,6 +49,8 @@ enum Ev {
     State(Box<MenuState>, bool),
     /// A global shortcut was pressed (hotkey id).
     Hotkey(u32),
+    /// New keys are being pressed in the settings window, so ours must not act.
+    Recording(bool),
     Quit,
 }
 
@@ -135,7 +142,7 @@ fn about_metadata() -> AboutMetadata {
             crate::SAID
         )),
         icon: tray_icon::menu::Icon::from_rgba(
-            icon::about_rgba(),
+            icon::tile_rgba(icon::ABOUT_SIZE),
             icon::ABOUT_SIZE,
             icon::ABOUT_SIZE,
         )
@@ -171,6 +178,18 @@ fn show_about(menu: &Menu) {
 
 #[cfg(not(target_os = "macos"))]
 fn show_about(_menu: &Menu) {}
+
+/// The shortcuts that work while a window of ours is in front. A menu-bar app
+/// shows no menu bar, but macOS still looks here for ⌘W.
+#[cfg(target_os = "macos")]
+fn window_shortcuts() -> Menu {
+    let menu = Menu::new();
+    let file = Submenu::new("File", true);
+    let _ = file.append(&PredefinedMenuItem::close_window(None));
+    let _ = menu.append(&file);
+    menu.init_for_nsapp();
+    menu
+}
 
 /// The menu as last shown, with what a click on each item does.
 struct LiveMenu {
@@ -323,7 +342,7 @@ impl Hotkeys {
             OsascriptNotifier.notify(
                 "Sezit",
                 &format!(
-                    "Shortcut {} is in use by another app. Change it with `sezit config set shortcut_stop|shortcut_repeat|shortcut_mute <keys>`.",
+                    "Shortcut {} is in use by another app. Change it in Settings, under Shortcuts.",
                     failed.join(", ")
                 ),
             );
@@ -345,7 +364,7 @@ fn spawn_update_checker(paths: Paths) {
             // An unreadable config may hold `check_updates = false`: don't check.
             let enabled = crate::config::Config::load(&paths).is_ok_and(|c| c.check_updates);
             let checked = if enabled {
-                check_for_update(&paths)
+                actions::check_for_update(&paths, Some(&OsascriptNotifier))
             } else {
                 actions::set_update_available(None);
                 true
@@ -353,40 +372,6 @@ fn spawn_update_checker(paths: Paths) {
             std::thread::sleep(if checked { UPDATE_EVERY } else { UPDATE_RETRY });
         }
     });
-}
-
-/// Returns false if crates.io could not be asked.
-fn check_for_update(paths: &Paths) -> bool {
-    let Ok(current) = semver::Version::parse(env!("CARGO_PKG_VERSION")) else {
-        return true;
-    };
-    match crate::upgrade::fetch_versions() {
-        Ok((max, stable)) => {
-            let newer = crate::upgrade::newer_version(&current, max.as_deref(), stable.as_deref())
-                .map(|v| v.to_string());
-            if actions::set_update_available(newer.clone()) {
-                if let Some(v) = newer {
-                    log(paths, &format!("update available: {v}"));
-                    OsascriptNotifier.notify(
-                        "Sezit",
-                        &format!("Sezit {v} is available. Open the menu to update."),
-                    );
-                }
-            }
-            true
-        }
-        Err(e) => {
-            // Tried again every few minutes: once in the log is enough.
-            static LOGGED: Mutex<String> = Mutex::new(String::new());
-            let line = format!("update check failed: {}: {}", e.what, e.why);
-            let mut logged = LOGGED.lock().unwrap_or_else(|p| p.into_inner());
-            if *logged != line {
-                log(paths, &line);
-                *logged = line;
-            }
-            false
-        }
-    }
 }
 
 fn fatal(e: &SezitError) -> ! {
@@ -425,9 +410,26 @@ fn build_tray(model: &MenuModel, menu: Menu) -> Result<TrayIcon> {
     })
 }
 
-/// Run the menu-bar app until Quit. With `selftest`, show the icon for about
-/// two seconds and exit 0. Returns early (Ok) if another instance is running.
-pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
+/// Say that the Mac app has to be moved to Applications first.
+pub fn ask_to_move() {
+    #[cfg(target_os = "macos")]
+    window::ask_to_move();
+}
+
+/// How the menu-bar app was started.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Start {
+    /// At login, or from a terminal: only the icon.
+    Quiet,
+    /// The Mac app was opened: show Settings until Claude Code is connected.
+    Opened,
+    /// Show the icon for about two seconds and exit 0.
+    Selftest,
+}
+
+/// Run the menu-bar app until Quit. Returns early (Ok) if another instance is running.
+pub fn run(paths: &Paths, bin: &Path, start: Start) -> Result<()> {
+    let selftest = start == Start::Selftest;
     let Some(_lock) = lock::acquire(paths)? else {
         return Ok(());
     };
@@ -471,6 +473,30 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
     let mut hotkeys: Option<Hotkeys> = None;
     let mut live: Option<LiveMenu> = None;
     let mut about: Option<Menu> = None;
+    #[cfg(target_os = "macos")]
+    let mut settings: Option<(window::SettingsWindow, Menu)> = None;
+    #[cfg(target_os = "macos")]
+    let show_settings = {
+        let (paths, bin, proxy, cache) = (paths.clone(), bin.clone(), proxy.clone(), cache.clone());
+        move |settings: &mut Option<(window::SettingsWindow, Menu)>, current: &MenuState| {
+            if settings.is_none() {
+                let (home, record) = (paths.home.clone(), proxy.clone());
+                let (paths, bin, proxy, cache) =
+                    (paths.clone(), bin.clone(), proxy.clone(), cache.clone());
+                let send = move |a| dispatch(a, &paths, &bin, &proxy, &cache);
+                let record = move |on| {
+                    let _ = record.send_event(Ev::Recording(on));
+                };
+                *settings =
+                    window::SettingsWindow::new(Rc::new(send), Rc::new(record), home, current)
+                        .map(|w| (w, window_shortcuts()));
+            }
+            if let Some((w, _)) = settings {
+                w.open(current);
+            }
+        }
+    };
+    let mut recording = false;
     let mut current = initial;
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
@@ -487,7 +513,15 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
                 let mut hk = Hotkeys::new(&paths);
                 hk.apply(&current.shortcuts, &paths, selftest);
                 hotkeys = Some(hk);
+                #[cfg(target_os = "macos")]
+                if start == Start::Opened && current.connection != model::Connection::Here {
+                    show_settings(&mut settings, &current);
+                }
             }
+            // The app was opened again while running: the way to it when the
+            // menu bar has no room for the icon.
+            #[cfg(target_os = "macos")]
+            Event::Reopen { .. } => show_settings(&mut settings, &current),
             Event::UserEvent(Ev::State(state, force)) => {
                 if force || *state != current {
                     let was_muted = current.muted;
@@ -502,9 +536,21 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
                             t.set_menu(Some(Box::new(menu)));
                         }
                     }
-                    if let Some(hk) = &mut hotkeys {
+                    if let Some(hk) = hotkeys.as_mut().filter(|_| !recording) {
                         hk.apply(&current.shortcuts, &paths, selftest);
                     }
+                    #[cfg(target_os = "macos")]
+                    if let Some((w, _)) = &settings {
+                        w.update(&current);
+                    }
+                }
+            }
+            Event::UserEvent(Ev::Recording(on)) => {
+                recording = on;
+                if let Some(hk) = &mut hotkeys {
+                    let none = Shortcuts::default();
+                    let wanted = if on { &none } else { &current.shortcuts };
+                    hk.apply(wanted, &paths, true);
                 }
             }
             Event::UserEvent(Ev::Hotkey(id)) => {
@@ -514,6 +560,8 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
             }
             Event::UserEvent(Ev::Menu(e)) => match live.as_ref().and_then(|l| l.ids.get(&e.id)) {
                 Some(Action::Quit) => *flow = ControlFlow::Exit,
+                #[cfg(target_os = "macos")]
+                Some(Action::Settings) => show_settings(&mut settings, &current),
                 Some(Action::About) => show_about(about.get_or_insert_with(about_menu)),
                 Some(a) => dispatch(a.clone(), &paths, &bin, &proxy, &cache),
                 None => {}

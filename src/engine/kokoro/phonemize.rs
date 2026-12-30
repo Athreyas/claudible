@@ -25,9 +25,14 @@ pub enum Espeak {
     Missing,
 }
 
-/// The first espeak-ng that works, looking in every usual place.
+/// The first espeak-ng that works: the one that the Mac app carries, else the
+/// one in any of the usual places.
 pub fn espeak() -> Espeak {
-    first_working(crate::tools::everywhere("espeak-ng"))
+    let mut copies = crate::tools::everywhere("espeak-ng");
+    if let Some(ours) = crate::bundle::helper("espeak-ng") {
+        copies.insert(0, ours);
+    }
+    first_working(copies)
 }
 
 /// `espeak` among `copies`, best first.
@@ -274,7 +279,9 @@ impl EspeakCli {
             )
         };
         let mut cmd = Command::new(&self.bin);
-        if std::env::var_os("ESPEAK_DATA_PATH").is_some_and(|d| !Path::new(&d).is_dir()) {
+        if let Some(data) = crate::bundle::helper_data(&self.bin) {
+            cmd.env("ESPEAK_DATA_PATH", data);
+        } else if std::env::var_os("ESPEAK_DATA_PATH").is_some_and(|d| !Path::new(&d).is_dir()) {
             // Left over from another install, it would hide this one's data.
             cmd.env_remove("ESPEAK_DATA_PATH");
         }

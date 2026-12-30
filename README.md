@@ -34,8 +34,8 @@ speaks the reply as soon as it's done, and leaves out what makes no sense by ear
 code, commands, file paths and tables. Start typing and it goes quiet.
 
 > **Formerly Claudible.** The old name leaned too close to Claude's own, so the
-> app is now Sezit. It's the same app, and the version numbers carry on: 0.1.0
-> follows the four Claudible release candidates.
+> app is now Sezit. It's the same app, and the version numbers carry on from
+> Claudible's test versions.
 
 ## Quick start
 
@@ -48,6 +48,16 @@ sezit say-test        # you should hear a short sample
 ```
 
 Ask Claude Code anything. The next reply is spoken.
+
+**Would you rather have an app in Applications?** Until there's a download, build it:
+
+```sh
+git clone https://github.com/Athreyas/sezit && cd sezit
+packaging/app.sh --install   # builds it, puts it in Applications, opens it
+```
+
+Press **Connect** in its window. It's the same program either way, with the same
+menu and settings: [which one to pick](docs/guide.md#the-mac-app-or-cargo).
 
 Would you rather not type? Claude Code can do it for you:
 [copy a ready-made prompt](docs/claude-prompts.md).
@@ -84,6 +94,8 @@ speak then, and it doesn't try to get around it.
   with nothing to download. For a more human sound, add
   [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), a free voice model that also
   runs on your Mac.
+- **Every setting in one window.** Hear a voice before you pick it, press new
+  keys for a shortcut, check for updates. The terminal can do it all too.
 - **One reading at a time.** With several Claude Code sessions open, they never
   talk over each other.
 - **Transcripts, if you want them.** Off by default. Turn them on to save each
@@ -103,11 +115,11 @@ sezit config set engine kokoro
 sezit say-test
 ```
 
-Or choose one under **Voice** in the menu.
+Or choose one under **Voice** in the menu or in Settings.
 
 Kokoro needs a small program called espeak-ng. If it's missing or broken, Sezit
-offers to have Homebrew install or repair it, in the terminal and in the menu.
-The menu shows the natural voices once it works.
+offers to have Homebrew install or repair it, in the terminal, the menu and
+Settings. The menu and Settings list the natural voices once it works.
 
 Kokoro loads for each reply, so it starts a little later than the built-in voices:
 just under a second on the one Mac we timed. If it ever fails, you hear the

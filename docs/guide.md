@@ -42,7 +42,7 @@ Pick the first option that works:
 2. From the git tag:
 
    ```sh
-   cargo install --git https://github.com/Athreyas/sezit --tag v0.1.0
+   cargo install --git https://github.com/Athreyas/sezit --tag v0.2.0
    ```
 
 3. From a clone of the repository (works at any time):
@@ -50,6 +50,20 @@ Pick the first option that works:
    ```sh
    git clone https://github.com/Athreyas/sezit && cd sezit && cargo install --path .
    ```
+
+### The Mac app or cargo?
+
+Both are the same program. They share the settings, voices, transcripts, hooks and login item, and make the same checks.
+
+| | Mac app | cargo |
+|---|---|---|
+| Pick it if | you'd rather click than type | you live in the terminal, or set up Macs with scripts |
+| Install | `packaging/app.sh --install` in a clone; there is no ready-made download yet | `cargo install sezit` |
+| Connect | the button in its window | `sezit setup` |
+| Update | `git pull`, then `packaging/app.sh --install` again | `sezit upgrade` |
+| `sezit` in a terminal | `/Applications/Sezit.app/Contents/MacOS/sezit` | `sezit` |
+
+You need only one. With both, the one you connected last is the one Claude Code runs and the one that opens at login: press **Use This Copy** in the app's window, or run `sezit setup` for cargo's. Then the other can go, with `cargo uninstall sezit` or by moving the app to the Trash. If you remove the one in use, the other says so, in its window or in `sezit doctor`, and offers to take over. Don't run `sezit uninstall` for this: it removes the hooks and settings that both use.
 
 The build compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes.
 
@@ -59,7 +73,7 @@ Building from source makes the `ort` crate download a prebuilt ONNX Runtime
 from cdn.pyke.io at **build time**. That is a supply-chain consideration if you
 audit what your builds fetch.
 
-The default system voice does not need espeak-ng. If you choose Kokoro, `sezit setup` (and `sezit kokoro install`) checks that there is an espeak-ng that works, wherever Homebrew, MacPorts or your `PATH` keeps it. If there isn't, it asks whether Homebrew should install it, or repair the one that's broken. So do `sezit doctor` and the menu's Voice list. Nothing is installed without your yes. Until it works, replies are read in the Mac's own voice.
+The default system voice does not need espeak-ng. If you choose Kokoro, `sezit setup` (and `sezit kokoro install`) checks that there is an espeak-ng that works, wherever Homebrew, MacPorts or your `PATH` keeps it. If there isn't, it asks whether Homebrew should install it, or repair the one that's broken. So do `sezit doctor`, the menu's Voice list and Settings, under Voice. Nothing is installed without your yes. Until it works, replies are read in the Mac's own voice.
 
 ## Setup in detail
 
@@ -99,9 +113,22 @@ No icon in the menu bar? If your menu bar is full, macOS parks overflow status i
 - **Speed**: Slow, Normal, Fast, Faster.
 - **Read Aloud**: Final Answer, Everything Since My Prompt or Short Summary, and whether to announce skipped code.
 - **Save Transcripts** and **Open at Login**.
+- **Settings…** (⌘, while the menu is open) opens the [settings window](#settings-window).
 - **Check for Problems**, **About Sezit**, **Quit Sezit**.
 
 The menu and `sezit` commands read and write the same files, so a `sezit mute` in a terminal is reflected in the menu.
+
+### Settings window
+
+A native window with every setting, for when you would rather not use a terminal:
+
+- **General**: whether Claude Code is connected and whether the last reply was read aloud (and if not, why), open at login, a health check with fixes (the same as `sezit doctor`), and uninstall.
+- **Voice**: every voice with a Play button, so you can hear one before you choose it, and the speed. It always shows whether espeak-ng is there and works, with a button to install or repair it; the natural voices and their download appear once it does.
+- **Reading**: what is read aloud, how long a short summary is, whether skipped code is announced, and saved transcripts and their folder.
+- **Shortcuts**: click a shortcut and press the new keys.
+- **Updates**: the version you have, and a newer one when there is one.
+
+The window, the menu and the command line all change the same settings file, so use whichever you like.
 
 ## Voices
 
@@ -111,7 +138,7 @@ sezit say-test --voice "Daniel"        # hear one without changing anything
 sezit config set voice "Daniel"        # choose it (Kokoro: config set kokoro_voice am_adam)
 ```
 
-**For a natural, human-sounding voice, use Kokoro.** `sezit voices --engine kokoro` lists its English voices with the most natural first (Heart, Bella, Nicole, Emma, Michael, Fenrir, Puck, George, Fable, following the grades in the Kokoro model card); the rest are under "More Natural Voices" in the menu. The natural voices are listed, here and in the menu, only once espeak-ng is there and works: until then you see how to install or repair it. A natural voice you had chosen stays your choice, and is used again when espeak-ng is back. Until the model is downloaded, the menu's Voice list offers the download and the system voice is used. Try one with `sezit say-test --voice bm_george` even while the system voice is active.
+**For a natural, human-sounding voice, use Kokoro.** `sezit voices --engine kokoro` lists its English voices with the most natural first (Heart, Bella, Nicole, Emma, Michael, Fenrir, Puck, George, Fable, following the grades in the Kokoro model card); the rest are under "More Natural Voices" in the menu. The natural voices are listed, here, in the menu and in Settings, only once espeak-ng is there and works: until then you see how to install or repair it. A natural voice you had chosen stays your choice, and is used again when espeak-ng is back. Until the model is downloaded, the menu's Voice list offers the download and the system voice is used. Try one with `sezit say-test --voice bm_george` even while the system voice is active.
 
 Sound-effect voices (Bells, Bubbles, Zarvox...) and non-English Kokoro voices are hidden; `--all` shows them. Better system voices (Premium and Enhanced) can be added in System Settings > Accessibility > Spoken Content > System voice > Manage Voices.
 
@@ -125,7 +152,7 @@ While the menu-bar app runs, these work from any app:
 | ⌃⌥R (`ctrl+alt+r`) | Repeat the last reply | `shortcut_repeat` |
 | ⌃⌥M (`ctrl+alt+m`) | Mute / unmute | `shortcut_mute` |
 
-Change one with `sezit config set shortcut_stop cmd+shift+f5`, or turn it off with `sezit config set shortcut_stop off`. A shortcut is modifiers (`ctrl`, `alt`/`option`, `shift`, `cmd`) plus one key (a letter, digit or F1 to F12), and must include `ctrl`, `alt` or `cmd`. The menu bar picks up changes within a second. If another app already owns a combination, sezit shows a notification and skips it.
+Change one in Settings, under Shortcuts, or with `sezit config set shortcut_stop cmd+shift+f5`. In a terminal, `sezit config set shortcut_stop off` turns it off. A shortcut is modifiers (`ctrl`, `alt`/`option`, `shift`, `cmd`) plus one key (a letter, digit or F1 to F12), and must include `ctrl`, `alt` or `cmd`. The menu bar picks up changes within a second. If another app already owns a combination, sezit shows a notification and skips it.
 
 ## Commands
 
@@ -151,7 +178,7 @@ Change one with `sezit config set shortcut_stop cmd+shift+f5`, or turn it off wi
 
 ## Configuration
 
-Settings live in `~/.config/sezit/config.toml` and are shared by the CLI and the menu bar. Change them with `sezit config set <key> <value>` or from the menu. Unknown keys in the file are ignored; a missing file means defaults.
+Settings live in `~/.config/sezit/config.toml` and are shared by the CLI and the menu bar. Change them with `sezit config set <key> <value>` or in the [settings window](#settings-window). Unknown keys in the file are ignored; a missing file means defaults.
 
 ### All settings and allowed values
 
@@ -220,7 +247,7 @@ Then restart any open Claude Code session, because it may still use the old hook
 
 ## Requirements and honest limits
 
-- **Apple Silicon Macs only.** Intel Macs are not supported in v0.1: release builds are `aarch64-apple-darwin` only, and `sezit doctor` flags an unsupported CPU. Only macOS 15 and 26.7 on Apple Silicon have been tested. Apple Silicon Macs need macOS 11 or newer, which is also the default deployment target the Rust compiler uses for `aarch64-apple-darwin`, but whether sezit and its dependencies work on every version from 11 up has not been checked.
+- **Apple Silicon Macs only.** Intel Macs are not supported: release builds are `aarch64-apple-darwin` only, and `sezit doctor` flags an unsupported CPU. Only macOS 15 and 26.7 on Apple Silicon have been tested. Apple Silicon Macs need macOS 11 or newer, which is also the default deployment target the Rust compiler uses for `aarch64-apple-darwin`, but whether sezit and its dependencies work on every version from 11 up has not been checked.
 - **espeak-ng is required only for the Kokoro voice.** `sezit setup` tries it, and offers to have Homebrew install or repair it (`brew install espeak-ng`); without Homebrew, install that first from https://brew.sh. The default system voice needs nothing extra.
 - **Kokoro needs a one-time download of about 350 MB** (a 326 MB model and a 28 MB voices file) from github.com. Files are checked against SHA-256 hashes pinned in the program.
 - **Kokoro is slow to start.** Loading the model and producing the first audio took about 0.75 to 0.9 s in five runs on one Apple Silicon machine (dev/test build, warm file cache; warm runs about 0.42 to 0.47 s in the same test); your numbers will vary, and a first run after boot that reads the 326 MB model from disk may be slower. Because the Stop hook runs sezit in a short-lived process, that cost is paid on **every reply** while Kokoro is selected. A warm background process that keeps the model loaded is future work.
@@ -278,7 +305,7 @@ removes sezit's hooks from `~/.claude/settings.json` (only entries that run `sez
 
 ## What has been tested
 
-As of **v0.1.0**, the first full release.
+As of **v0.2.0**, the first full release (0.1.0 was never published).
 
 Verified:
 
@@ -290,6 +317,7 @@ Verified:
 - `cargo install` from crates.io built and ran for each Claudible release candidate, in a clean install directory.
 - Moving from a real Claudible 0.1.0-rc.4 install, with its login item, settings and Kokoro voice, and going back to it.
 - A plain `cargo install` of this version builds on a clean Apple Silicon Mac, and a script went through the whole journey there: setup (twice), the login item through launchd, every menu and submenu with real clicks, the keyboard shortcuts, mute, stop, repeat, restarting after an upgrade, the Kokoro download (also failing, damaged and offline), and uninstall.
+- The settings window: a script pressed its buttons in every pane on macOS 15, connected Claude Code, installed and repaired espeak-ng, and moved over between the app, cargo's copy and Claudible.
 - The same install from the packed crate, then the real Claude Code (with a stand-in for its API), in new sessions and in one left open: replies were read aloud with espeak-ng missing, present, and broken in two ways, and `setup`, `doctor` and `kokoro install` each put it right with Homebrew.
 
 Not verified yet:

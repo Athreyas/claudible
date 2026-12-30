@@ -17,6 +17,8 @@ pub enum InstallKind {
     /// `cargo install`: the binary is in this cargo `bin` directory.
     Cargo(PathBuf),
     Homebrew,
+    /// Inside a Mac app.
+    App,
     /// Built by hand or copied somewhere else.
     Other,
 }
@@ -25,11 +27,44 @@ pub fn install_kind(exe: &Path, cargo_home: &Path) -> InstallKind {
     if exe.components().any(|c| c.as_os_str() == "Cellar") {
         return InstallKind::Homebrew;
     }
+    if crate::bundle::app_of(exe).is_some() {
+        return InstallKind::App;
+    }
     let bin = cargo_home.join("bin");
     if exe.parent() == Some(bin.as_path()) {
         return InstallKind::Cargo(cargo_home.to_path_buf());
     }
     InstallKind::Other
+}
+
+/// How a copy gets a new version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Renewal {
+    /// It upgrades itself.
+    Itself,
+    /// From the download page.
+    Download,
+    /// What the person has to do.
+    ByHand(&'static str),
+}
+
+impl InstallKind {
+    pub fn renewal(&self) -> Renewal {
+        match self {
+            InstallKind::Cargo(_) => Renewal::Itself,
+            InstallKind::App => Renewal::Download,
+            InstallKind::Homebrew => Renewal::ByHand("Run `brew upgrade sezit` in Terminal."),
+            InstallKind::Other => Renewal::ByHand("Install it the way this copy was installed."),
+        }
+    }
+}
+
+/// Where the app is downloaded from.
+pub const DOWNLOADS: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
+
+/// How the running program was installed.
+pub fn this_install() -> InstallKind {
+    install_kind(crate::bundle::this_program(), &cargo_home())
 }
 
 /// `CARGO_HOME`, else `~/.cargo` (the real home: cargo ignores SEZIT_HOME).
@@ -330,6 +365,10 @@ mod tests {
         assert_eq!(
             install_kind(Path::new("/Users/a/src/sezit/target/release/sezit"), home),
             InstallKind::Other
+        );
+        assert_eq!(
+            install_kind(Path::new("/Applications/X.app/Contents/MacOS/sezit"), home),
+            InstallKind::App
         );
     }
 

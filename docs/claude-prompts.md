@@ -19,7 +19,7 @@ This will install sezit (it makes Claude Code speak its replies) and add two hoo
 2. Check I have an Apple Silicon Mac (uname -m should print arm64) and a Rust toolchain (cargo --version, Rust 1.95 or newer; that minimum comes from dependency declarations and has not been tested on 1.95 itself). If cargo is missing or older, stop and tell me to install a current toolchain from https://rustup.rs; do not install Rust without asking.
 3. Warn me first: the install compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes. Run it with a long timeout or in the background, and tell me while it runs. Try these in order and stop at the first that works:
    a. cargo install sezit
-   b. cargo install --git https://github.com/Athreyas/sezit --tag v0.1.0
+   b. cargo install --git https://github.com/Athreyas/sezit --tag v0.2.0
    c. With my OK: src=$(mktemp -d) && git clone https://github.com/Athreyas/sezit "$src" && cargo install --path "$src"
 4. Run: sezit setup </dev/null
    It skips all four questions, keeps the current engine, and still installs the two hooks with a backup at ~/.claude/settings.json.sezit-bak (created only if a settings.json existed and no backup existed yet).

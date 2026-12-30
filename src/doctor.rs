@@ -41,11 +41,22 @@ impl Repair {
         }
     }
 
+    /// What pressing "Fix" does, for the line beside that button.
+    pub fn promise(self) -> &'static str {
+        match self {
+            Repair::Hooks => "Fix connects Claude Code to this copy.",
+            Repair::OldName => "Fix moves your settings, voices and hooks over.",
+            Repair::Settings => "Fix resets what can't be used and keeps the rest.",
+            Repair::Espeak => "Fix has Homebrew install espeak-ng.",
+            Repair::Voices => "Fix downloads the natural voices, about 350 MB.",
+        }
+    }
+
     pub fn run(self, paths: &Paths, bin: &Path, installer: &dyn ModelInstaller) -> Result<()> {
         match self {
             Repair::Hooks | Repair::OldName => connect(paths, bin, &login_item::RealLaunchCtl),
             Repair::Settings => Config::repair(paths).map(|_| ()),
-            Repair::Espeak => installer.install_espeak(None),
+            Repair::Espeak => crate::helper::install(paths, installer, None),
             Repair::Voices => installer.install(paths, &mut |_, _| {}),
         }
     }
@@ -131,6 +142,14 @@ fn our_events(settings: &Path) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether Claude Code runs both of our hooks.
+pub fn connected(settings: &Path) -> bool {
+    let events = our_events(settings);
+    ["Stop", "UserPromptSubmit"]
+        .iter()
+        .all(|e| events.iter().any(|x| x == e))
 }
 
 /// The program the natural voices need, and what to do if it doesn't work.

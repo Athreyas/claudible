@@ -28,7 +28,7 @@ fn a_name_not_published_yet_has_nothing_newer() {
 
 #[test]
 fn an_older_release_is_never_offered() {
-    // As when 0.1.0 is published while a build of the coming 0.2.0 is in use.
+    // As when a build of the coming version is already in use.
     let body = r#"{"crate":{"max_version":"0.1.0","max_stable_version":"0.1.0"}}"#;
     let (max, stable) = answer(200, body).unwrap();
     let newer = |v| newer_version(&v, max.as_deref(), stable.as_deref());

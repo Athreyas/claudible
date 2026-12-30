@@ -2,6 +2,7 @@ use clap::{Parser, Subcommand};
 use sezit::config::{Config, EngineKind};
 use sezit::engine::select_engine;
 use sezit::menubar::voices::{self, SYSTEM_DEFAULT};
+use sezit::menubar::Start;
 use sezit::mute::{is_muted, set_muted};
 use sezit::paths::Paths;
 use sezit::speech::{run_hook, stop};
@@ -188,6 +189,7 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
     if check {
         match kind {
             InstallKind::Homebrew => println!("Upgrade with: brew upgrade sezit"),
+            InstallKind::App => println!("Download it from: {}", upgrade::DOWNLOADS),
             _ => println!("Upgrade with: sezit upgrade"),
         }
         return Ok(());
@@ -198,6 +200,13 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
                 "This copy can't upgrade itself",
                 "it came from Homebrew",
                 "Run: brew upgrade sezit",
+            ))
+        }
+        InstallKind::App => {
+            return Err(sezit::SezitError::new(
+                "The app can't upgrade itself yet",
+                format!("{} is a downloaded app", bin.display()),
+                format!("Download it from {}", upgrade::DOWNLOADS),
             ))
         }
         InstallKind::Other => {
@@ -472,6 +481,7 @@ fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> sezit::Result<()> {
             if !sezit::deps::espeak_installed() {
                 sezit::setup::offer_espeak(
                     &sezit::prompt::TtyPrompter,
+                    paths,
                     &sezit::models::RealInstaller,
                 );
             }
@@ -526,12 +536,29 @@ fn welcome(paths: &Paths) {
     }
 }
 
+/// The Mac app was opened, by a double-click or from Spotlight.
+fn open_app(paths: &Paths, app: &std::path::Path) -> sezit::Result<()> {
+    if sezit::bundle::is_temporary(app) {
+        sezit::menubar::ask_to_move();
+        return Ok(());
+    }
+    // One from cargo may be running; this copy was asked for.
+    sezit::upgrade::stop_menubar(paths);
+    sezit::menubar::run(paths, &current_bin()?, Start::Opened)
+}
+
 fn main() {
     sezit::prompt::apply_color_preference();
     let cli = Cli::parse();
+    if matches!(cli.command, None | Some(Cmd::Menubar { .. })) {
+        sezit::bundle::adopt_claude_dir();
+    }
     let paths = Paths::from_env();
     match cli.command {
-        None => welcome(&paths),
+        None => match sezit::bundle::app_of(sezit::bundle::this_program()) {
+            Some(app) => report(open_app(&paths, app)),
+            None => welcome(&paths),
+        },
         Some(Cmd::Speak) => speak(),
         Some(Cmd::Stop) => {
             if let Err(e) = stop(&paths) {
@@ -551,7 +578,15 @@ fn main() {
                 println!("The menu-bar app is already running.");
                 return Ok(());
             }
-            sezit::menubar::run(&paths, &bin, selftest)
+            sezit::menubar::run(
+                &paths,
+                &bin,
+                if selftest {
+                    Start::Selftest
+                } else {
+                    Start::Quiet
+                },
+            )
         })),
         Some(Cmd::Setup) => report(current_bin().and_then(|bin| {
             sezit::setup::run_setup(

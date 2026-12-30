@@ -7,8 +7,8 @@ Nothing here is automatic except what `.github/workflows/release.yml` does when 
 1. **Green main.** CI passes. Run `scripts/acceptance.sh` locally.
 2. **Version bump.** Edit `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` updates, move the `Unreleased` heading in `CHANGELOG.md` to the version and date, commit.
 3. **Dry-run the crate.** `cargo publish --dry-run` (builds the packaged crate; uploads nothing). `cargo package --list` shows what ships (`tests/` and `docs/` are excluded).
-4. **Tag.** `git tag -a v<version> -m "sezit <version>" && git push origin v<version>` (e.g. `v0.1.0`, or `v0.2.0-rc.1` for a release candidate). The tag must equal the `Cargo.toml` version prefixed with `v`, or the workflow fails early. Tags containing a `-` are marked as GitHub pre-releases by the workflow.
-5. **Wait for the Release workflow.** It builds `aarch64-apple-darwin`, signs and notarizes if secrets are set, and creates a GitHub Release with `sezit-<version>-aarch64-apple-darwin.tar.gz` and its `.sha256`.
+4. **Tag.** `git tag -a v<version> -m "sezit <version>" && git push origin v<version>` (e.g. `v0.2.0`, or `v0.3.0-rc.1` for a release candidate). The tag must equal the `Cargo.toml` version prefixed with `v`, or the workflow fails early. Tags containing a `-` are marked as GitHub pre-releases by the workflow.
+5. **Wait for the Release workflow.** It builds `aarch64-apple-darwin`, signs and notarizes if secrets are set, and creates a GitHub Release with `sezit-<version>-aarch64-apple-darwin.tar.gz` and its `.sha256`. With all six secrets it also adds the Mac app, `Sezit-<version>.dmg`, and espeak-ng's source.
 6. **Update the formula** (see below) and push it to the tap. Skip this for release candidates, and until the tap exists.
 7. **Publish to crates.io** (see below).
 8. **Smoke test** (see below).
@@ -34,6 +34,8 @@ To enable signing and notarization:
 
 Signing runs when the first three are set (`codesign --force --options runtime --timestamp`). Notarization (`xcrun notarytool submit --wait`) additionally needs the last three.
 
+The Mac app needs all six secrets, because Gatekeeper stops an app that isn't notarized. The workflow builds it with `packaging/app.sh`, notarizes the disk image and staples the ticket to it. Its identifier is `APP_ID` at the top of the workflow. Settle that before the first signed release, since macOS treats another identifier as another app.
+
 Notes:
 
 - **A raw command-line binary cannot be stapled.** The notarization ticket lives on Apple's servers and Gatekeeper fetches it online on first launch, so a notarized download works only with a network connection at first run.
@@ -54,7 +56,7 @@ The formula template is `packaging/homebrew-sezit/Formula/sezit.rb`, with placeh
 2. For each release, take the hash from the release asset `sezit-<version>-aarch64-apple-darwin.tar.gz.sha256`, then:
 
    ```sh
-   scripts/update-formula.sh 0.1.0 <sha256>
+   scripts/update-formula.sh 0.2.0 <sha256>
    ```
 
    The script rewrites the `version`, `url` and `sha256` lines in place, offline, and is safe to run twice.
@@ -64,7 +66,7 @@ The formula template is `packaging/homebrew-sezit/Formula/sezit.rb`, with placeh
 ## crates.io
 
 1. Create an API token at crates.io (Account Settings, API Tokens) scoped to publishing `sezit`. Log in with `cargo login` (the token is stored outside the repo).
-2. `cargo publish --dry-run`, then `cargo publish`. A pre-release version such as `0.2.0-rc.1` is not picked by a plain `cargo install sezit`; users need `--version 0.2.0-rc.1`. Publishing cannot be undone (a version can only be yanked).
+2. `cargo publish --dry-run`, then `cargo publish`. A pre-release version such as `0.3.0-rc.1` is not picked by a plain `cargo install sezit`; users need `--version 0.3.0-rc.1`. Publishing cannot be undone (a version can only be yanked).
 3. The crate builds on the user's machine; `ort` downloads a prebuilt ONNX Runtime at build time, so installs need network access.
 4. `rust-version` in `Cargo.toml` was taken from the highest `rust-version` declared by the dependencies; it has not been tested on 1.95 itself. Re-check it when dependencies change.
 

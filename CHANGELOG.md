@@ -4,11 +4,22 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - 2026-12-30
+## [0.2.0] - 2026-12-30
 
-First full release: `cargo install sezit`, with no version to type.
+First full release: `cargo install sezit`, with no version to type. 0.1.0 was never published: everything planned for it is here.
 
 **Claudible is now called Sezit** (SEZ-it, just like "says it"), because the old name leaned too close to Claude's own. It's the same project, and the version numbers carry on. The release candidates below were published as `claudible`, and they keep that name here.
+
+### Added
+
+- A settings window, opened with Settings… in the menu. It is a native Mac window with five panes (General, Voice, Reading, Shortcuts and Updates) and covers every setting. It follows changes made in the menu or a terminal.
+- In that window: hear any voice before you choose it, and change a keyboard shortcut by pressing the new keys. Keys that are already taken or that would get in the way of typing are refused, with the reason.
+- Also there, without a terminal: connect Claude Code, check for problems and fix them, check for updates, and uninstall.
+- General says whether the last reply was read aloud, and if not, why: muted, hooks switched off, blocked by your organization, or nothing from Claude Code yet.
+- Voice always shows espeak-ng, which the natural voices need: whether it's installed, by whom, and whether it works, with a button to have Homebrew install or repair it.
+- Sezit as a Mac app, which you build from the repository with `packaging/app.sh --install`. It opens like any other app, and one button moves everything over from Claudible. There is no ready-made download yet.
+- The app and the copy from cargo can take over from each other: hooks and the login item follow the one connected last. `docs/guide.md` says which to pick.
+- The app follows `CLAUDE_CONFIG_DIR` from your shell, so it connects the settings folder that Claude Code uses.
 
 ### Changed
 

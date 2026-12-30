@@ -180,8 +180,8 @@ fn labels_follow_apples_menu_style() {
                 "not title case: {l}"
             );
         }
-        // Nothing here asks for more input, so no label ends in an ellipsis.
-        assert!(!l.ends_with('\u{2026}'), "{l}");
+        // Only what opens a window to choose more in ends in an ellipsis.
+        assert_eq!(l.ends_with('\u{2026}'), l == "Settings\u{2026}", "{l}");
     }
     assert_eq!(all.last().unwrap(), "Quit Sezit");
 }
@@ -428,4 +428,22 @@ fn natural_voices_appear_only_once_espeak_works() {
         .entry("Get Homebrew to Install espeak-ng\u{2026}")
         .unwrap();
     assert_eq!(row.action, Action::GetHomebrew);
+}
+
+#[test]
+fn settings_opens_with_the_usual_keys() {
+    let m = build(&state());
+    let e = m.entry("Settings\u{2026}").unwrap();
+    assert_eq!(e.action, Action::Settings);
+    assert_eq!(e.shortcut.as_deref(), Some("cmd+,"));
+}
+
+#[test]
+fn an_app_that_cannot_upgrade_itself_points_to_settings() {
+    let mut s = state();
+    s.update = Some("9.9.9".into());
+    let action = |s: &MenuState, label: &str| build(s).entry(label).unwrap().action.clone();
+    assert_eq!(action(&s, "Update to Sezit 9.9.9"), Action::Upgrade);
+    s.renewal = sezit::upgrade::Renewal::Download;
+    assert_eq!(action(&s, "Sezit 9.9.9 Is Available"), Action::Settings);
 }

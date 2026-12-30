@@ -72,6 +72,7 @@ pub fn run_uninstall(
         &crate::log::old_log(paths),
         &paths.last_reply,
         &paths.state_dir.join("heard.json"),
+        &paths.state_dir.join("espeak.json"),
     ] {
         note(remove_file(f));
     }
