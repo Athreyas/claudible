@@ -78,14 +78,12 @@ PLIST
 plutil -lint -s "$app/Contents/Info.plist"
 
 # Inside out: the helper first, then the app that contains it. "-" is ad hoc:
-# it seals the files so that macOS will run them, and names nobody.
-sign() {
-	if [ "$identity" = "-" ]; then
-		codesign --force --sign - "$1"
-	else
-		codesign --force --options runtime --timestamp --sign "$identity" "$1"
-	fi
-}
+# it seals the files so that macOS will run them, and names nobody. Both kinds
+# run under the hardened runtime that notarization asks for, so a test build
+# shows whether the app can live with it.
+stamp=--timestamp
+if [ "$identity" = "-" ]; then stamp=--timestamp=none; fi
+sign() { codesign --force --options runtime "$stamp" --sign "$identity" "$1"; }
 if [ -n "${ESPEAK_NG:-}" ]; then sign "$app/Contents/Helpers/espeak-ng"; fi
 sign "$app"
 codesign --verify --strict --deep "$app"

@@ -11,7 +11,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - A settings window, opened with Settings… in the menu. It is a native Mac window with five panes (General, Voice, Reading, Shortcuts and Updates) and covers every setting that so far needed `sezit config set`. It follows changes made in the menu or a terminal.
 - Hear any voice before you choose it, with the Play button beside it.
 - Change a keyboard shortcut by pressing the new keys. Keys that are already taken or that would get in the way of typing are refused, with the reason.
-- claudible as a Mac app. Open it like any other app, and it shows Settings until Claude Code is connected. It carries espeak-ng, so the natural voices need no Homebrew. `packaging/app.sh` builds it, and its disk image, from this repository. There is no signed download yet.
+- Sezit as a Mac app. Open it like any other app, and it shows Settings until Claude Code is connected. When it's opened over a Claudible install, one button moves everything over. It carries espeak-ng, so the natural voices need no Homebrew. `packaging/app.sh` builds it, and its disk image, from this repository. There is no signed download yet.
 - Connect Claude Code, check for problems, check for updates and uninstall, all without a terminal.
 
 ## [0.1.0] - Unreleased
