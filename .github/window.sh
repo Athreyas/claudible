@@ -39,15 +39,15 @@ if [ "$1" = ship ]; then
   ESPEAK_NG=target/espeak-ng/ship packaging/app.sh --dmg 2>&1 | tail -8; D=$(ls target/app.*/*.dmg); ls -la "$D"; du -sh target/app.*/*.app; find target/app.*/*.app -maxdepth 4 | grep -v espeak-ng-data/ | sed 's/.*\.app/app/'
   wc -c target/app.*/*.app/Contents/Resources/licenses/LIBRARIES; grep -c '^=====' target/app.*/*.app/Contents/Resources/licenses/LIBRARIES
   for i in $(seq 1 1); do codesign --verify --strict --deep --verbose=2 target/app.*/*.app; done
-  hdiutil attach -quiet "$D"; V=$(ls -d /Volumes/*/*.app); echo "$V"; open "$V"; sleep 5; full from-dmg; t "asks to be moved" sees "Claude Code has to find it there"; press Quit 0 2; t "and quits" gone pgrep -f 'MacOS/claudible'
-  N=$(basename "$V"); A=/Applications/$N; X=$A/Contents/MacOS/claudible; ditto "$V" "$A"; hdiutil detach -quiet "$(dirname "$V")"
+  hdiutil attach -quiet "$D"; V=$(ls -d /Volumes/*/*.app); echo "$V"; open "$V"; sleep 5; full from-dmg; t "asks to be moved" sees "Claude Code has to find it there"; se "get {role, subrole, name} of every window"; se "get entire contents of window 1" | cut -c1-300; key "key code 36" 2; gone pgrep -f "Volumes/.*MacOS/claudible" || { echo "note: Return did not quit it"; press Quit 0 2; }; t "and quits" gone pgrep -f 'MacOS/claudible'
+  pkill -f "Volumes/.*MacOS/claudible"; sleep 1; N=$(basename "$V"); A=/Applications/$N; X=$A/Contents/MacOS/claudible; ditto "$V" "$A"; hdiutil detach -quiet "$(dirname "$V")"
   open "$A"; sleep 4; t "welcome" sees "Welcome to"; pic welcome; key 'key code 36' 2; t "Return connects" sees "Connected"; eq "hooks run the app" "$(grep -c "$X" ~/.claude/settings.json)" 2; pic after-welcome
   "$X" kokoro install </dev/null 2>&1 | tail -1; "$X" config set engine kokoro; sleep 2; pane Voice; sees "small helper" && no "helper is inside" || ok "helper is inside"; pic ship-voice
   press "Play a sample of Emma*" 0 1; t "natural sample plays without Homebrew" w 20 pgrep -x afplay; cat ~/.local/state/claudible/claudible.log
   HOMEBREW_NO_AUTO_UPDATE=1 brew install -q espeak-ng >/dev/null 2>&1; same=0
   while read -r l; do a=$(echo "$l" | ESPEAK_DATA_PATH="$A/Contents/Resources/espeak-ng-data" "$A/Contents/Helpers/espeak-ng" -q -b 1 -v en-us --ipa); b=$(echo "$l" | /opt/homebrew/bin/espeak-ng -q -b 1 -v en-us --ipa); [ "$a" = "$b" ] && same=$((same+1)) || echo "differs: $a | $b"; done < <(grep -hE '^[A-Z][a-z ,]{30,}' README.md docs/*.md CHANGELOG.md CONTRIBUTING.md | head -60; echo "the"; echo "in it"; echo "déjà vu at the café")
   echo "$same lines give the same sounds as Homebrew's espeak-ng"
-  CLAUDIBLE_TEST_MODEL_DIR=$HOME/.local/share/claudible/models timeout 300 cargo test --locked token_ids -- --ignored 2>&1 | grep "^test " | head
+  CLAUDIBLE_TEST_MODEL_DIR=$HOME/.local/share/claudible/models timeout 300 cargo test --locked token_ids -- --ignored 2>&1 | grep "^test .*token\|panicked\|error" | head
   ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
 fi
 if [ "$1" = app ]; then
