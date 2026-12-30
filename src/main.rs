@@ -382,6 +382,11 @@ fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
             println!("Better system voices (Premium/Enhanced): System Settings > Accessibility > Spoken Content > System voice > Manage Voices.");
             "voice"
         }
+        EngineKind::Kokoro if !sezit::deps::espeak_installed() => {
+            println!("The natural voices need espeak-ng, which is missing or doesn't work.");
+            println!("Add it, and the voices if they aren't here yet, with: sezit kokoro install");
+            return;
+        }
         EngineKind::Kokoro => {
             let installed = sezit::models::is_installed(paths);
             let list = if installed {
@@ -401,7 +406,7 @@ fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
                 println!(
                     "The Kokoro voice isn't downloaded yet, so the system voice is used meanwhile."
                 );
-                println!("Download it (about 350 MB, needs `brew install espeak-ng`): sezit kokoro install\n");
+                println!("Download it (about 350 MB): sezit kokoro install\n");
             }
             println!("Kokoro voices, most natural first (* = current):");
             rec.iter().for_each(row);

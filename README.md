@@ -103,10 +103,12 @@ sezit config set engine kokoro
 sezit say-test
 ```
 
-Kokoro needs a small program called espeak-ng. If it's missing or broken, Sezit
-asks whether Homebrew should install or repair it.
+Or choose one under **Voice** in the menu.
 
-You can also choose one under **Voice** in the menu, which offers the download.
+Kokoro needs a small program called espeak-ng. If it's missing or broken, Sezit
+offers to have Homebrew install or repair it, in the terminal and in the menu.
+The menu shows the natural voices once it works.
+
 Kokoro loads for each reply, so it starts a little later than the built-in voices:
 just under a second on the one Mac we timed. If it ever fails, you hear the
 built-in voice instead of nothing.

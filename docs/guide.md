@@ -95,7 +95,7 @@ The icon is a voice leaving a point and fanning out; a slash runs through it whi
 No icon in the menu bar? If your menu bar is full, macOS parks overflow status items off-screen (observed on macOS 26.7 with the icon placed far outside the visible display area). Quit or hide other menu-bar items or use a menu-bar manager. Speech and the hooks work without the icon; `sezit mute`, `unmute`, `toggle` and `stop` work from a terminal.
 
 - **Mute** (or Unmute), **Stop Reading** and **Repeat Last Reply**, each with its keyboard shortcut. Stop Reading is dimmed when nothing is being read.
-- **Voice**: every voice in one list. The natural Kokoro voices come first (or the download, until you have them), then the system voices. Choosing one is all it takes to switch. Play Sample lets you hear it.
+- **Voice**: every voice in one list. The natural Kokoro voices come first, once espeak-ng works; until then there is a row to install or repair it, and after that the voices' download. Then come the system voices. Choosing one is all it takes to switch. Play Sample lets you hear it.
 - **Speed**: Slow, Normal, Fast, Faster.
 - **Read Aloud**: Final Answer, Everything Since My Prompt or Short Summary, and whether to announce skipped code.
 - **Save Transcripts** and **Open at Login**.
@@ -111,7 +111,7 @@ sezit say-test --voice "Daniel"        # hear one without changing anything
 sezit config set voice "Daniel"        # choose it (Kokoro: config set kokoro_voice am_adam)
 ```
 
-**For a natural, human-sounding voice, use Kokoro.** `sezit voices --engine kokoro` lists its English voices with the most natural first (Heart, Bella, Nicole, Emma, Michael, Fenrir, Puck, George, Fable, following the grades in the Kokoro model card); the rest are under "More Natural Voices" in the menu. Until the model is downloaded, the menu's Voice list offers the download and the system voice is used. Try one with `sezit say-test --voice bm_george` even while the system voice is active.
+**For a natural, human-sounding voice, use Kokoro.** `sezit voices --engine kokoro` lists its English voices with the most natural first (Heart, Bella, Nicole, Emma, Michael, Fenrir, Puck, George, Fable, following the grades in the Kokoro model card); the rest are under "More Natural Voices" in the menu. The natural voices are listed, here and in the menu, only once espeak-ng is there and works: until then you see how to install or repair it. A natural voice you had chosen stays your choice, and is used again when espeak-ng is back. Until the model is downloaded, the menu's Voice list offers the download and the system voice is used. Try one with `sezit say-test --voice bm_george` even while the system voice is active.
 
 Sound-effect voices (Bells, Bubbles, Zarvox...) and non-English Kokoro voices are hidden; `--all` shows them. Better system voices (Premium and Enhanced) can be added in System Settings > Accessibility > Spoken Content > System voice > Manage Voices.
 

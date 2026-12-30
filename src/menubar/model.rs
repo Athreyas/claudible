@@ -30,7 +30,7 @@ pub struct MenuState {
     pub last_reply_exists: bool,
     pub shortcuts: Shortcuts,
     pub download: DownloadStatus,
-    /// Kokoro is the engine but no espeak-ng works.
+    /// No espeak-ng works, so the natural voices can't be used.
     pub espeak_missing: bool,
     /// There is one, but it is broken.
     pub espeak_broken: bool,
@@ -82,11 +82,8 @@ impl MenuState {
     pub fn load_cached(paths: &Paths, cache: &mut VoiceCache) -> MenuState {
         let cfg = Config::load(paths).unwrap_or_else(|_| Config::defaults_for(paths));
         let model_installed = models::is_installed(paths);
-        // Only looked for when it is needed.
-        let espeak = (cfg.engine == EngineKind::Kokoro).then(espeak);
-        let espeak_missing = espeak
-            .as_ref()
-            .is_some_and(|e| !matches!(e, Espeak::Ready(_)));
+        let espeak = espeak();
+        let espeak_missing = !matches!(espeak, Espeak::Ready(_));
         MenuState {
             muted: mute::is_muted(paths),
             speaking: crate::speech::is_speaking(paths),
@@ -109,7 +106,7 @@ impl MenuState {
             ),
             download: super::actions::download_status(),
             espeak_missing,
-            espeak_broken: matches!(espeak, Some(Espeak::Broken(..))),
+            espeak_broken: matches!(espeak, Espeak::Broken(..)),
             no_brew: espeak_missing && crate::deps::find_brew().is_none(),
             espeak_job: super::actions::espeak_job(),
             update: super::actions::update_available(),
@@ -120,7 +117,7 @@ impl MenuState {
     /// The engine a reply is spoken with now: without its model, Kokoro
     /// falls back to the system voice.
     fn speaking_engine(&self) -> EngineKind {
-        if self.model_installed {
+        if self.model_installed && !self.espeak_missing {
             self.engine
         } else {
             EngineKind::Say
@@ -291,8 +288,8 @@ fn espeak_item(s: &MenuState) -> Item {
             Action::GetHomebrew,
         ),
         JobStatus::Failed(_) => row("Install Failed \u{2013} Try Again"),
-        JobStatus::Idle if s.espeak_broken => row("Repair espeak-ng for These Voices"),
-        JobStatus::Idle => row("Install espeak-ng for These Voices"),
+        JobStatus::Idle if s.espeak_broken => row("Repair espeak-ng for Natural Voices"),
+        JobStatus::Idle => row("Install espeak-ng for Natural Voices"),
     }
     .into()
 }
@@ -326,10 +323,16 @@ fn voice_group(
 fn voice_items(s: &MenuState) -> Vec<Item> {
     let engine = s.speaking_engine();
     let mut items = vec![header("Natural Voices (Kokoro)")];
-    if s.model_installed {
-        if s.espeak_missing {
-            items.push(espeak_item(s));
+    if s.espeak_missing {
+        // Voices that can't speak aren't offered, only what they need.
+        items.push(espeak_item(s));
+        if s.engine == EngineKind::Kokoro {
+            items.push(header(&format!(
+                "{} Is Still Your Choice",
+                kokoro_label(&s.kokoro_voice)
+            )));
         }
+    } else if s.model_installed {
         let (rec, rest) = kokoro_split(&s.kokoro_voices);
         items.extend(voice_group(
             rec,
@@ -405,9 +408,7 @@ fn read_items(s: &MenuState) -> Vec<Item> {
 fn tooltip(s: &MenuState) -> String {
     let voice = match s.engine {
         EngineKind::Say => "system voice",
-        EngineKind::Kokoro if s.model_installed && s.espeak_missing => {
-            "Kokoro needs espeak-ng, using the system voice"
-        }
+        EngineKind::Kokoro if s.espeak_missing => "Kokoro needs espeak-ng, using the system voice",
         EngineKind::Kokoro if s.model_installed => "Kokoro voice",
         EngineKind::Kokoro => match &s.download {
             DownloadStatus::Running(_) => "downloading Kokoro, using the system voice meanwhile",
