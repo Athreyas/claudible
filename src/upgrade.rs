@@ -115,12 +115,17 @@ fn net_err(e: impl std::fmt::Display) -> SezitError {
 
 /// Ask crates.io for the latest versions.
 pub fn fetch_versions() -> Result<(Option<String>, Option<String>)> {
+    versions_at(CRATE_URL)
+}
+
+/// `fetch_versions` from another address, for tests.
+pub fn versions_at(url: &str) -> Result<(Option<String>, Option<String>)> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(20))
         .build();
     let body = agent
-        .get(CRATE_URL)
+        .get(url)
         // crates.io asks automated clients to identify themselves.
         .set(
             "User-Agent",
@@ -130,10 +135,13 @@ pub fn fetch_versions() -> Result<(Option<String>, Option<String>)> {
                 " (+https://github.com/Athreyas/sezit)"
             ),
         )
-        .call()
-        .map_err(net_err)?
-        .into_string()
-        .map_err(net_err)?;
+        .call();
+    let body = match body {
+        // Nothing is published under this name yet, so nothing is newer.
+        Err(ureq::Error::Status(404, _)) => return Ok((None, None)),
+        reply => reply.map_err(net_err)?,
+    };
+    let body = body.into_string().map_err(net_err)?;
     parse_versions(&body).ok_or_else(|| net_err("unexpected reply from crates.io"))
 }
 

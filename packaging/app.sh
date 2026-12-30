@@ -88,6 +88,10 @@ if [ -n "${ESPEAK_NG:-}" ]; then sign "$app/Contents/Helpers/espeak-ng"; fi
 sign "$app"
 codesign --verify --strict --deep "$app"
 echo "Built $app"
+if [ -z "${ESPEAK_NG:-}" ]; then
+	echo "espeak-ng isn't inside this app. The natural voices need it from Homebrew (brew install espeak-ng);"
+	echo "until then, the Mac's own voice reads. CONTRIBUTING.md says how to put it inside."
+fi
 
 case "${1:-}" in
 --dmg)

@@ -500,10 +500,14 @@ pub fn check_for_update(paths: &Paths, notifier: Option<&dyn Notifier>) -> bool 
             true
         }
         Err(e) => {
-            log(
-                paths,
-                &format!("update check failed: {}: {}", e.what, e.why),
-            );
+            // Tried again every few minutes: once in the log is enough.
+            static LOGGED: Mutex<String> = Mutex::new(String::new());
+            let line = format!("update check failed: {}: {}", e.what, e.why);
+            let mut logged = LOGGED.lock().unwrap_or_else(|p| p.into_inner());
+            if *logged != line {
+                log(paths, &line);
+                *logged = line;
+            }
             put(&UPDATE_CHECK, UpdateCheck::Failed);
             false
         }
