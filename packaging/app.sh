@@ -88,15 +88,22 @@ if [ -n "${ESPEAK_NG:-}" ]; then sign "$app/Contents/Helpers/espeak-ng"; fi
 sign "$app"
 codesign --verify --strict --deep "$app"
 echo "Built $app"
-# Only the natural voices need espeak-ng, and the app says so too.
-if [ -z "${ESPEAK_NG:-}" ] && ! PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" command -v espeak-ng >/dev/null; then
-	echo "The natural voices need espeak-ng, which isn't on this Mac. Until it is, the Mac's own voice reads."
-	brew="$(PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" command -v brew || true)"
+# Only the natural voices need espeak-ng, and the app offers this too.
+tools="/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:$PATH"
+if [ -z "${ESPEAK_NG:-}" ] && [ -z "$(echo dog | PATH="$tools" espeak-ng -q --ipa 2>/dev/null || true)" ]; then
+	brew="$(PATH="$tools" command -v brew || true)"
+	verb=install
+	if [ -n "$brew" ] && "$brew" list espeak-ng >/dev/null 2>&1; then verb=reinstall; fi
+	echo "The natural voices need espeak-ng, which is missing or doesn't work on this Mac. Until it does, the Mac's own voice reads."
 	answer=n
-	if [ -n "$brew" ] && [ -t 0 ]; then read -r -p "Install it with Homebrew now? [Y/n] " answer; fi
+	if [ -z "$brew" ]; then
+		echo "Homebrew installs it, and isn't here either: get it from https://brew.sh first."
+	elif [ -t 0 ]; then
+		read -r -p "Have Homebrew $verb it now? [Y/n] " answer
+	fi
 	case "$answer" in
-	"" | [Yy]*) "$brew" install espeak-ng || echo "That didn't work. The app offers it again under General." ;;
-	*) echo "To add it later: brew install espeak-ng" ;;
+	"" | [Yy]*) "$brew" "$verb" espeak-ng || echo "That didn't work. The app offers it again under General." ;;
+	*) echo "To do it later: brew $verb espeak-ng" ;;
 	esac
 fi
 
@@ -122,7 +129,8 @@ case "${1:-}" in
 		mv "$dest" "$HOME/.Trash/$NAME $(date +%Y-%m-%d\ %H.%M.%S).app"
 	fi
 	ditto "$app" "$dest"
-	open "$dest"
+	# A new process, even while an older copy is open: it takes over from it.
+	open -n "$dest"
 	echo "Opened $dest"
 	;;
 esac

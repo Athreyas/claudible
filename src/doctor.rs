@@ -41,6 +41,17 @@ impl Repair {
         }
     }
 
+    /// What pressing "Fix" does, for the line beside that button.
+    pub fn promise(self) -> &'static str {
+        match self {
+            Repair::Hooks => "Fix connects Claude Code to this copy.",
+            Repair::OldName => "Fix moves your settings, voices and hooks over.",
+            Repair::Settings => "Fix resets what can't be used and keeps the rest.",
+            Repair::Espeak => "Fix has Homebrew install espeak-ng.",
+            Repair::Voices => "Fix downloads the natural voices, about 350 MB.",
+        }
+    }
+
     pub fn run(self, paths: &Paths, bin: &Path, installer: &dyn ModelInstaller) -> Result<()> {
         match self {
             Repair::Hooks | Repair::OldName => connect(paths, bin, &login_item::RealLaunchCtl),

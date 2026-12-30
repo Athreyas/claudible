@@ -28,10 +28,18 @@ fn offer(text: impl Into<String>, button: Option<(&'static str, Action)>) -> Off
 pub fn natural_voices(s: &MenuState) -> Option<Offer> {
     if s.model_installed {
         return s.espeak_missing.then(|| match &s.espeak_job {
+            _ if s.no_brew => offer(
+                "They need a small helper called espeak-ng. Homebrew installs it, and Homebrew isn't on this Mac. Until then, the system voice is used.",
+                Some(("Get Homebrew", Action::GetHomebrew)),
+            ),
             JobStatus::Running => offer("Installing espeak-ng\u{2026}", None),
             JobStatus::Failed(why) => offer(
-                format!("espeak-ng was not installed: {why}"),
+                format!("espeak-ng still doesn't work: {why}"),
                 Some(("Try Again", Action::InstallEspeak)),
+            ),
+            JobStatus::Idle if s.espeak_broken => offer(
+                "Their helper, espeak-ng, is on this Mac but doesn't work. Until it does, the system voice is used.",
+                Some(("Repair", Action::InstallEspeak)),
             ),
             JobStatus::Idle => offer(
                 "They need a small helper called espeak-ng. Until then, the system voice is used.",
@@ -102,11 +110,17 @@ pub fn health(s: &MenuState) -> Offer {
             "The connection, the voices and the permissions all work.",
             Some(("All Good", Action::CheckHealth)),
         ),
-        Health::Bad(first, 1) => offer(first.clone(), Some(("Check Again", Action::CheckHealth))),
-        Health::Bad(first, n) => offer(
-            format!("{n} problems. The first: {first}"),
-            Some(("Check Again", Action::CheckHealth)),
-        ),
+        Health::Bad(first, n, repair) => {
+            let button = match repair {
+                Some(r) => ("Fix", Action::Repair(*r)),
+                None => ("Check Again", Action::CheckHealth),
+            };
+            let text = match n {
+                1 => first.clone(),
+                n => format!("{n} problems. The first: {first}"),
+            };
+            offer(text, Some(button))
+        }
     }
 }
 
@@ -240,6 +254,7 @@ pub fn name_and_kind(label: &str) -> (&str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::doctor::Repair;
 
     #[test]
     fn natural_voices_are_offered_until_they_can_speak() {
@@ -255,6 +270,12 @@ mod tests {
         s.espeak_missing = true;
         let o = natural_voices(&s).unwrap();
         assert_eq!(o.button, Some(("Install", Action::InstallEspeak)));
+        s.espeak_broken = true;
+        let o = natural_voices(&s).unwrap();
+        assert_eq!(o.button, Some(("Repair", Action::InstallEspeak)));
+        s.no_brew = true;
+        let o = natural_voices(&s).unwrap();
+        assert_eq!(o.button, Some(("Get Homebrew", Action::GetHomebrew)));
         s.espeak_missing = false;
         assert_eq!(natural_voices(&s), None);
     }
@@ -298,12 +319,16 @@ mod tests {
     #[test]
     fn health_names_the_first_problem() {
         let mut s = MenuState {
-            health: Health::Bad("Stop hook installed: Run `sezit setup`".into(), 3),
+            health: Health::Bad("Stop hook installed.".into(), 3, Some(Repair::Hooks)),
             ..MenuState::default()
         };
-        assert!(health(&s).text.starts_with("3 problems"));
-        s.health = Health::Bad("One thing".into(), 1);
-        assert_eq!(health(&s).text, "One thing");
+        let o = health(&s);
+        assert!(o.text.starts_with("3 problems"));
+        assert_eq!(o.button, Some(("Fix", Action::Repair(Repair::Hooks))));
+        s.health = Health::Bad("One thing".into(), 1, None);
+        let o = health(&s);
+        assert_eq!(o.text, "One thing");
+        assert_eq!(o.button, Some(("Check Again", Action::CheckHealth)));
     }
 
     #[test]

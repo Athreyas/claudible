@@ -145,7 +145,7 @@ fn connecting_adds_the_hooks_and_the_health_check_sees_them() {
     let r = Rig::new();
     assert!(!connected(&r.p.claude_settings));
     r.apply(Action::CheckHealth).unwrap();
-    assert!(matches!(health(), Health::Bad(first, _) if first.contains("hook")));
+    assert!(matches!(health(), Health::Bad(first, ..) if first.contains("hook")));
     r.apply(Action::Connect).unwrap();
     assert!(connected(&r.p.claude_settings));
     assert_eq!(health(), Health::Unknown);
