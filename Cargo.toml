@@ -1,6 +1,6 @@
 [package]
 name = "claudible"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Give Claude Code a voice: reads its replies aloud, skips the code, lives in your menu bar."
 license = "MIT OR Apache-2.0"
@@ -18,6 +18,7 @@ exclude = [
     "/CODE_OF_CONDUCT.md",
     "/SECURITY.md",
     "/packaging/",
+    "/examples/",
     "/scripts/",
     "/tests/",
 ]
@@ -55,6 +56,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
     "NSAccessibilityProtocols",
     "NSAlert",
     "NSApplication",
+    "NSBitmapImageRep",
     "NSBox",
     "NSButton",
     "NSButtonCell",
@@ -67,6 +69,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
     "NSFontDescriptor",
     "NSGraphics",
     "NSImage",
+    "NSImageRep",
     "NSImageView",
     "NSLayoutAnchor",
     "NSLayoutConstraint",
@@ -104,3 +107,5 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
 [dev-dependencies]
 tempfile = "3"
 tiny_http = "0.12.0"
+# Already used by tray-icon; writes the Mac app's icon files.
+png = "0.18"

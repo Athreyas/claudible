@@ -7,6 +7,32 @@ use crate::shortcuts::Shortcuts;
 use crate::{login_item, models, mute};
 use std::path::PathBuf;
 
+/// Whose hooks Claude Code runs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Connection {
+    None,
+    /// Another copy's, such as one from cargo beside the Mac app.
+    Elsewhere,
+    Here,
+}
+
+impl Connection {
+    fn load(paths: &Paths) -> Connection {
+        if !crate::doctor::connected(&paths.claude_settings) {
+            return Connection::None;
+        }
+        let here = crate::bundle::this_program();
+        if crate::hooks::our_programs(&paths.claude_settings)
+            .iter()
+            .all(|p| p == here)
+        {
+            Connection::Here
+        } else {
+            Connection::Elsewhere
+        }
+    }
+}
+
 /// Everything the menu depends on. Compared to avoid needless updates.
 #[derive(Clone, PartialEq, Debug)]
 pub struct MenuState {
@@ -41,8 +67,9 @@ pub struct MenuState {
     pub archive_dir: PathBuf,
     pub check_updates: bool,
     pub update_check: UpdateCheck,
-    /// Claude Code runs our hooks.
-    pub connected: bool,
+    pub connection: Connection,
+    /// How to get a new version, if this copy can't upgrade itself.
+    pub upgrade_by_hand: Option<&'static str>,
     pub health: Health,
 }
 
@@ -73,7 +100,8 @@ impl Default for MenuState {
             archive_dir: PathBuf::new(),
             check_updates: true,
             update_check: UpdateCheck::Never,
-            connected: true,
+            connection: Connection::Here,
+            upgrade_by_hand: None,
             health: Health::Unknown,
         }
     }
@@ -119,7 +147,8 @@ impl MenuState {
             archive_dir: cfg.archive_dir.clone(),
             check_updates: cfg.check_updates,
             update_check: super::actions::update_check(),
-            connected: crate::doctor::connected(&paths.claude_settings),
+            connection: Connection::load(paths),
+            upgrade_by_hand: crate::upgrade::this_install().by_hand(),
             health: super::actions::health(),
         }
     }
@@ -264,6 +293,10 @@ fn header(label: &str) -> Item {
 /// The update row at the top of the menu, when a newer version exists.
 fn update_item(s: &MenuState) -> Option<Item> {
     let v = s.update.as_ref()?;
+    if s.upgrade_by_hand.is_some() {
+        // Settings says how, under Updates.
+        return Some(entry(&format!("Claudible {v} Is Available"), Action::Settings).into());
+    }
     let row = |label: &str| entry(label, Action::Upgrade);
     Some(
         match &s.upgrade_job {

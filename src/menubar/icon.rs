@@ -83,17 +83,18 @@ pub fn template_rgba(muted: bool) -> Vec<u8> {
 /// Width and height of the picture in the About window, in pixels.
 pub const ABOUT_SIZE: u32 = 256;
 
-/// The picture in the About window: the icon in white on a dark rounded tile,
-/// so it reads in light and dark mode.
-pub fn about_rgba() -> Vec<u8> {
-    let size = ABOUT_SIZE as f32;
+/// The app's own picture, `size_px` pixels wide: the icon in white on a dark
+/// rounded tile, so it reads in light and dark mode. The margin and corners are
+/// those of Apple's icon grid.
+pub fn tile_rgba(size_px: u32) -> Vec<u8> {
+    let size = size_px as f32;
     let (margin, radius) = (size * 0.1, size * 0.18);
-    let glyph_size = ABOUT_SIZE * 5 / 8;
+    let glyph_size = size_px * 5 / 8;
     let glyph = coverage(false, glyph_size);
-    let offset = (ABOUT_SIZE - glyph_size) / 2;
-    let mut out = Vec::with_capacity((ABOUT_SIZE * ABOUT_SIZE * 4) as usize);
-    for row in 0..ABOUT_SIZE {
-        for col in 0..ABOUT_SIZE {
+    let offset = (size_px - glyph_size) / 2;
+    let mut out = Vec::with_capacity((size_px * size_px * 4) as usize);
+    for row in 0..size_px {
+        for col in 0..size_px {
             // Distance outside a rounded square, 0 or less inside.
             let half = size / 2.0 - margin - radius;
             let q = |v: u32| ((v as f32 + 0.5 - size / 2.0).abs() - half).max(0.0);
@@ -120,7 +121,10 @@ mod tests {
         for muted in [false, true] {
             assert_eq!(template_rgba(muted).len(), (SIZE * SIZE * 4) as usize);
         }
-        assert_eq!(about_rgba().len(), (ABOUT_SIZE * ABOUT_SIZE * 4) as usize);
+        assert_eq!(
+            tile_rgba(ABOUT_SIZE).len(),
+            (ABOUT_SIZE * ABOUT_SIZE * 4) as usize
+        );
     }
 
     #[test]

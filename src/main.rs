@@ -2,6 +2,7 @@ use clap::{Parser, Subcommand};
 use claudible::config::{Config, EngineKind};
 use claudible::engine::select_engine;
 use claudible::menubar::voices::{self, SYSTEM_DEFAULT};
+use claudible::menubar::Start;
 use claudible::mute::{is_muted, set_muted};
 use claudible::paths::Paths;
 use claudible::speech::{run_hook, stop};
@@ -185,6 +186,7 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> claudible::Result<()> {
     if check {
         match kind {
             InstallKind::Homebrew => println!("Upgrade with: brew upgrade claudible"),
+            InstallKind::App => println!("Download the new version and replace this app with it."),
             _ => println!("Upgrade with: claudible upgrade"),
         }
         return Ok(());
@@ -195,6 +197,13 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> claudible::Result<()> {
                 "This copy can't upgrade itself",
                 "it came from Homebrew",
                 "Run: brew upgrade claudible",
+            ))
+        }
+        InstallKind::App => {
+            return Err(claudible::ClaudibleError::new(
+                "The app can't upgrade itself yet",
+                format!("{} is a downloaded app", bin.display()),
+                "Download the new version and replace this app with it",
             ))
         }
         InstallKind::Other => {
@@ -480,12 +489,26 @@ fn welcome(paths: &Paths) {
     }
 }
 
+/// The Mac app was opened, by a double-click or from Spotlight.
+fn open_app(paths: &Paths, app: &std::path::Path) -> claudible::Result<()> {
+    if claudible::bundle::is_temporary(app) {
+        claudible::menubar::ask_to_move();
+        return Ok(());
+    }
+    // One from cargo may be running; this copy was asked for.
+    claudible::upgrade::stop_menubar(paths);
+    claudible::menubar::run(paths, &current_bin()?, Start::Opened)
+}
+
 fn main() {
     claudible::prompt::apply_color_preference();
     let cli = Cli::parse();
     let paths = Paths::from_env();
     match cli.command {
-        None => welcome(&paths),
+        None => match claudible::bundle::app_of(claudible::bundle::this_program()) {
+            Some(app) => report(open_app(&paths, app)),
+            None => welcome(&paths),
+        },
         Some(Cmd::Speak) => speak(),
         Some(Cmd::Stop) => {
             if let Err(e) = stop(&paths) {
@@ -505,7 +528,15 @@ fn main() {
                 println!("The menu-bar app is already running.");
                 return Ok(());
             }
-            claudible::menubar::run(&paths, &bin, selftest)
+            claudible::menubar::run(
+                &paths,
+                &bin,
+                if selftest {
+                    Start::Selftest
+                } else {
+                    Start::Quiet
+                },
+            )
         })),
         Some(Cmd::Setup) => report(current_bin().and_then(|bin| {
             claudible::setup::run_setup(

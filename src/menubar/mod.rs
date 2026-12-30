@@ -139,7 +139,7 @@ fn about_metadata() -> AboutMetadata {
         copyright: Some("Copyright \u{a9} 2026 Athreyas Yelishetti".to_string()),
         credits: Some("Reads Claude Code\u{2019}s replies aloud.".to_string()),
         icon: tray_icon::menu::Icon::from_rgba(
-            icon::about_rgba(),
+            icon::tile_rgba(icon::ABOUT_SIZE),
             icon::ABOUT_SIZE,
             icon::ABOUT_SIZE,
         )
@@ -407,9 +407,26 @@ fn build_tray(model: &MenuModel, menu: Menu) -> Result<TrayIcon> {
     })
 }
 
-/// Run the menu-bar app until Quit. With `selftest`, show the icon for about
-/// two seconds and exit 0. Returns early (Ok) if another instance is running.
-pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
+/// Say that the Mac app has to be moved to Applications first.
+pub fn ask_to_move() {
+    #[cfg(target_os = "macos")]
+    window::ask_to_move();
+}
+
+/// How the menu-bar app was started.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Start {
+    /// At login, or from a terminal: only the icon.
+    Quiet,
+    /// The Mac app was opened: show Settings until Claude Code is connected.
+    Opened,
+    /// Show the icon for about two seconds and exit 0.
+    Selftest,
+}
+
+/// Run the menu-bar app until Quit. Returns early (Ok) if another instance is running.
+pub fn run(paths: &Paths, bin: &Path, start: Start) -> Result<()> {
+    let selftest = start == Start::Selftest;
     let Some(_lock) = lock::acquire(paths)? else {
         return Ok(());
     };
@@ -455,6 +472,27 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
     let mut about: Option<Menu> = None;
     #[cfg(target_os = "macos")]
     let mut settings: Option<(window::SettingsWindow, Menu)> = None;
+    #[cfg(target_os = "macos")]
+    let show_settings = {
+        let (paths, bin, proxy, cache) = (paths.clone(), bin.clone(), proxy.clone(), cache.clone());
+        move |settings: &mut Option<(window::SettingsWindow, Menu)>, current: &MenuState| {
+            if settings.is_none() {
+                let (home, record) = (paths.home.clone(), proxy.clone());
+                let (paths, bin, proxy, cache) =
+                    (paths.clone(), bin.clone(), proxy.clone(), cache.clone());
+                let send = move |a| dispatch(a, &paths, &bin, &proxy, &cache);
+                let record = move |on| {
+                    let _ = record.send_event(Ev::Recording(on));
+                };
+                *settings =
+                    window::SettingsWindow::new(Rc::new(send), Rc::new(record), home, current)
+                        .map(|w| (w, window_shortcuts()));
+            }
+            if let Some((w, _)) = settings {
+                w.open(current);
+            }
+        }
+    };
     let mut recording = false;
     let mut current = initial;
     event_loop.run(move |event, _, flow| {
@@ -472,7 +510,15 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
                 let mut hk = Hotkeys::new(&paths);
                 hk.apply(&current.shortcuts, &paths, selftest);
                 hotkeys = Some(hk);
+                #[cfg(target_os = "macos")]
+                if start == Start::Opened && current.connection != model::Connection::Here {
+                    show_settings(&mut settings, &current);
+                }
             }
+            // The app was opened again while running: the way to it when the
+            // menu bar has no room for the icon.
+            #[cfg(target_os = "macos")]
+            Event::Reopen { .. } => show_settings(&mut settings, &current),
             Event::UserEvent(Ev::State(state, force)) => {
                 if force || *state != current {
                     let was_muted = current.muted;
@@ -512,27 +558,7 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
             Event::UserEvent(Ev::Menu(e)) => match live.as_ref().and_then(|l| l.ids.get(&e.id)) {
                 Some(Action::Quit) => *flow = ControlFlow::Exit,
                 #[cfg(target_os = "macos")]
-                Some(Action::Settings) => {
-                    if settings.is_none() {
-                        let (paths, bin, proxy, cache) =
-                            (paths.clone(), bin.clone(), proxy.clone(), cache.clone());
-                        let (home, p) = (paths.home.clone(), proxy.clone());
-                        let send = move |a| dispatch(a, &paths, &bin, &proxy, &cache);
-                        let record = move |on| {
-                            let _ = p.send_event(Ev::Recording(on));
-                        };
-                        settings = window::SettingsWindow::new(
-                            Rc::new(send),
-                            Rc::new(record),
-                            home,
-                            &current,
-                        )
-                        .map(|w| (w, window_shortcuts()));
-                    }
-                    if let Some((w, _)) = &settings {
-                        w.open(&current);
-                    }
-                }
+                Some(Action::Settings) => show_settings(&mut settings, &current),
                 Some(Action::About) => show_about(about.get_or_insert_with(about_menu)),
                 Some(a) => dispatch(a.clone(), &paths, &bin, &proxy, &cache),
                 None => {}

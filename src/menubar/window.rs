@@ -2,16 +2,18 @@
 //! it shows a `MenuState` and turns clicks into `Action`s, so the menu, the
 //! window and the command line always agree. Main thread only.
 use super::actions::{Action, Health, TITLE};
+use super::icon;
 use super::model::MenuState;
 use super::panes::{self, Offer};
 use super::voices::{kokoro_label, kokoro_split, SYSTEM_DEFAULT};
 use crate::config::{EngineKind, ReadMode, Speed};
 use crate::shortcuts::{self, Shortcuts};
-use crate::upgrade::{cargo_home, install_kind};
+use crate::upgrade::this_install;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
 use objc2::{
-    define_class, msg_send, sel, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly,
+    define_class, msg_send, sel, AnyThread, ClassType, DefinedClass, MainThreadMarker,
+    MainThreadOnly,
 };
 use objc2_app_kit::*;
 use objc2_foundation::{
@@ -281,6 +283,41 @@ fn symbol_image(name: &str, description: &NSString) -> Option<Retained<NSImage>>
         &NSString::from_str(name),
         Some(description),
     )
+}
+
+/// The app's own picture, `points` wide, sharp on a Retina screen.
+fn app_image(points: u32) -> Option<Retained<NSImage>> {
+    let pixels = points * 2;
+    let rgba = icon::tile_rgba(pixels);
+    // SAFETY: with no planes given, AppKit allocates the bitmap itself, with
+    // the rows as long as asked for: `rgba` fills it exactly.
+    let rep = unsafe {
+        let rep = NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bitmapFormat_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(),
+            std::ptr::null_mut(),
+            pixels as NSInteger,
+            pixels as NSInteger,
+            8,
+            4,
+            true,
+            false,
+            NSDeviceRGBColorSpace,
+            NSBitmapFormat::AlphaNonpremultiplied,
+            pixels as NSInteger * 4,
+            32,
+        )?;
+        let to = rep.bitmapData();
+        if to.is_null() {
+            return None;
+        }
+        std::ptr::copy_nonoverlapping(rgba.as_ptr(), to, rgba.len());
+        rep
+    };
+    let size = NSSize::new(f64::from(points), f64::from(points));
+    rep.setSize(size);
+    let image = NSImage::initWithSize(NSImage::alloc(), size);
+    image.addRepresentation(&rep);
+    Some(image)
 }
 
 /// Builds rows and remembers how to refresh them.
@@ -929,18 +966,12 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
 }
 
 fn confirm_uninstall(mtm: MainThreadMarker) -> bool {
-    let mut text = "Claude Code stops reading replies aloud, the settings are removed, and the app quits. Saved transcripts and downloaded voices stay.".to_string();
-    if let Some(command) = installed().1 {
-        text +=
-            &format!("\n\nTo remove the program as well, run `{command}` in Terminal afterwards.");
-    }
+    let text = format!(
+        "Claude Code stops reading replies aloud, the settings are removed, and the app quits. Saved transcripts and downloaded voices stay.\n\nTo remove the program as well, {} afterwards.",
+        panes::installed_with(&this_install()).1
+    );
     let alert = NSAlert::new(mtm);
     alert.setAlertStyle(NSAlertStyle::Warning);
-    // Without an app bundle, macOS would show a plain folder here.
-    if let Some(icon) = NSImage::imageNamed(&NSString::from_str("NSCaution")) {
-        // SAFETY: the image is alive; `nil` is the only value to avoid.
-        unsafe { alert.setIcon(Some(&icon)) };
-    }
     alert.setMessageText(&NSString::from_str(&format!("Uninstall {TITLE}?")));
     alert.setInformativeText(&NSString::from_str(&text));
     let yes = alert.addButtonWithTitle(&NSString::from_str("Uninstall"));
@@ -948,12 +979,6 @@ fn confirm_uninstall(mtm: MainThreadMarker) -> bool {
     yes.setKeyEquivalent(&NSString::from_str("")); // Return must not remove anything
     alert.addButtonWithTitle(&NSString::from_str("Cancel"));
     alert.runModal() == NSAlertFirstButtonReturn
-}
-
-/// How this program was installed, and what removes it.
-fn installed() -> (&'static str, Option<&'static str>) {
-    let exe = std::env::current_exe().and_then(|p| p.canonicalize());
-    panes::installed_with(&install_kind(&exe.unwrap_or_default(), &cargo_home()))
 }
 
 fn reading_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
@@ -1229,19 +1254,15 @@ fn updates_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
     });
     let words = ui.titled(&title, &note);
     let left = ui.stack(NSUserInterfaceLayoutOrientation::Horizontal, 12.0);
-    if let Some(image) = symbol_image("waveform.circle.fill", &NSString::from_str(TITLE)) {
+    if let Some(image) = app_image(48) {
         let icon = NSImageView::imageViewWithImage(&image, ui.mtm);
         icon.setTranslatesAutoresizingMaskIntoConstraints(false);
-        icon.setSymbolConfiguration(Some(
-            &NSImageSymbolConfiguration::configurationWithPointSize_weight(34.0, 0.0),
-        ));
-        icon.setContentTintColor(Some(&NSColor::controlAccentColor()));
         left.addArrangedSubview(&icon);
     }
     left.addArrangedSubview(&words);
     pane.addArrangedSubview(&ui.rows(&[&*ui.row(&left, Some(&go))]));
 
-    let how = ui.label(installed().0);
+    let how = ui.label(panes::installed_with(&this_install()).0);
     how.setTextColor(Some(&NSColor::secondaryLabelColor()));
     pane.addArrangedSubview(&ui.rows(&[
         &*ui.switch(
@@ -1253,6 +1274,35 @@ fn updates_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         &*ui.row(&ui.label("Installed with"), Some(&how)),
     ]));
     pane
+}
+
+/// Alerts show it. Without an app bundle, macOS would use a plain folder.
+fn use_app_icon(mtm: MainThreadMarker) {
+    if let Some(image) = app_image(256) {
+        // SAFETY: a live image.
+        unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
+    }
+}
+
+/// The app was opened from a place it won't stay: say where it belongs.
+pub fn ask_to_move() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    use_app_icon(mtm);
+    let alert = NSAlert::new(mtm);
+    alert.setMessageText(&NSString::from_str(&format!(
+        "Move {TITLE} to your Applications folder"
+    )));
+    alert.setInformativeText(&NSString::from_str(
+        "Claude Code has to find it there. Drag it into Applications, then open it again.",
+    ));
+    alert.addButtonWithTitle(&NSString::from_str("Quit"));
+    #[allow(deprecated)] // as in `open`
+    app.activateIgnoringOtherApps(true);
+    alert.runModal();
 }
 
 /// The window. Closing it only hides it, so it reopens on the same pane.
@@ -1281,6 +1331,7 @@ impl SettingsWindow {
             home,
             refresh: RefCell::default(),
         });
+        use_app_icon(mtm);
         let rows = Rc::default();
         let panes = Panes::new(mtm);
         panes.setTabStyle(NSTabViewControllerTabStyle::Toolbar);

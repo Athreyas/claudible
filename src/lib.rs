@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod bundle;
 pub mod clean;
 pub mod config;
 pub mod deps;
@@ -18,6 +19,7 @@ pub mod prompt;
 pub mod setup;
 pub mod shortcuts;
 pub mod speech;
+pub mod tools;
 pub mod transcript;
 pub mod uninstall;
 pub mod upgrade;

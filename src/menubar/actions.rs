@@ -107,12 +107,7 @@ impl Spawner for RealSpawner {
     }
 
     fn run_wait(&self, bin: &Path, args: &[&str], log: &Path) -> Result<()> {
-        let open = || {
-            std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(log)
-        };
+        let open = || crate::log::open(log);
         let mut cmd = Command::new(bin);
         cmd.args(args).stdin(Stdio::null());
         // `upgrade` stops this app and must outlive it.
@@ -420,6 +415,10 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
         }),
         Action::Connect => {
             hooks::install(&paths.claude_settings, &ctx.bin)?;
+            if login_item::is_enabled(&paths.launch_agents) {
+                // It may still start the copy that was connected before.
+                login_item::add(&paths.launch_agents, &ctx.bin)?;
+            }
             put(&HEALTH, Health::Unknown);
             Ok(Outcome::Connected)
         }

@@ -411,3 +411,13 @@ fn settings_opens_with_the_usual_keys() {
     assert_eq!(e.action, Action::Settings);
     assert_eq!(e.shortcut.as_deref(), Some("cmd+,"));
 }
+
+#[test]
+fn an_app_that_cannot_upgrade_itself_points_to_settings() {
+    let mut s = state();
+    s.update = Some("9.9.9".into());
+    let action = |s: &MenuState, label: &str| build(s).entry(label).unwrap().action.clone();
+    assert_eq!(action(&s, "Update to Claudible 9.9.9"), Action::Upgrade);
+    s.upgrade_by_hand = claudible::upgrade::InstallKind::App.by_hand();
+    assert_eq!(action(&s, "Claudible 9.9.9 Is Available"), Action::Settings);
+}

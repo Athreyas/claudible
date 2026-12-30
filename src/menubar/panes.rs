@@ -1,6 +1,6 @@
 //! What the settings window says for a given state. Pure, like `model`.
 use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
-use super::model::MenuState;
+use super::model::{Connection, MenuState};
 use crate::upgrade::InstallKind;
 use std::path::Path;
 
@@ -59,6 +59,13 @@ pub fn updates(s: &MenuState) -> Offer {
             format!("The update did not finish: {why}"),
             Some(("Try Again", Action::Upgrade)),
         ),
+        (_, Some(v)) if s.upgrade_by_hand.is_some() => offer(
+            format!(
+                "Version {v} is out. {}",
+                s.upgrade_by_hand.unwrap_or_default()
+            ),
+            None,
+        ),
         (_, Some(v)) => offer(
             format!("Version {v} is ready to install."),
             Some(("Update", Action::Upgrade)),
@@ -101,18 +108,22 @@ pub fn health(s: &MenuState) -> Offer {
 }
 
 pub fn connection(s: &MenuState) -> (&'static str, &'static str, &'static str) {
-    if s.connected {
-        (
+    match s.connection {
+        Connection::Here => (
             "Connected",
             "Replies in Claude Code are read aloud on this Mac.",
             "Reconnect",
-        )
-    } else {
-        (
+        ),
+        Connection::Elsewhere => (
+            "Connected to another copy",
+            "Claude Code reads replies with a different copy on this Mac.",
+            "Use This Copy",
+        ),
+        Connection::None => (
             "Not connected",
             "Connect to have replies in Claude Code read aloud.",
             "Connect",
-        )
+        ),
     }
 }
 
@@ -132,12 +143,16 @@ pub fn folder(dir: &Path, home: &Path) -> String {
     }
 }
 
-/// How the program was installed, and the command that removes it.
-pub fn installed_with(kind: &InstallKind) -> (&'static str, Option<&'static str>) {
+/// How the program was installed, and how to remove the program itself.
+pub fn installed_with(kind: &InstallKind) -> (&'static str, &'static str) {
     match kind {
-        InstallKind::Cargo(_) => ("cargo install", Some("cargo uninstall claudible")),
-        InstallKind::Homebrew => ("Homebrew", Some("brew uninstall claudible")),
-        InstallKind::Other => ("Copied or built by hand", None),
+        InstallKind::Cargo(_) => (
+            "cargo install",
+            "run `cargo uninstall claudible` in Terminal",
+        ),
+        InstallKind::Homebrew => ("Homebrew", "run `brew uninstall claudible` in Terminal"),
+        InstallKind::App => ("Mac app", "move it to the Trash"),
+        InstallKind::Other => ("Copied or built by hand", "delete its file"),
     }
 }
 
@@ -186,6 +201,18 @@ mod tests {
         assert_eq!(updates(&s).button, None);
         s.upgrade_job = JobStatus::Failed("offline".into());
         assert!(updates(&s).text.contains("offline"));
+    }
+
+    #[test]
+    fn a_copy_that_cannot_upgrade_itself_says_how() {
+        let s = MenuState {
+            update: Some("9.9.9".into()),
+            upgrade_by_hand: InstallKind::App.by_hand(),
+            ..MenuState::default()
+        };
+        let o = updates(&s);
+        assert!(o.text.contains("9.9.9") && o.text.contains("Download"));
+        assert_eq!(o.button, None);
     }
 
     #[test]

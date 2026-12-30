@@ -5,9 +5,8 @@ use super::proc::wait_deadline;
 use crate::paths::Paths;
 use crate::{ClaudibleError, Result};
 use regex::Regex;
-use std::ffi::OsStr;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::Duration;
@@ -16,26 +15,9 @@ pub trait Phonemizer: Send + Sync {
     fn phonemize(&self, text: &str) -> Result<String>;
 }
 
-/// Directories searched after `PATH`: Homebrew on Apple Silicon and Intel.
-const EXTRA_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
-
-/// `espeak-ng` on `PATH`, then in the usual Homebrew directories.
+/// `espeak-ng` in the usual Homebrew folders, then on `PATH`.
 pub fn find_espeak() -> Option<PathBuf> {
-    let extra: Vec<&Path> = EXTRA_DIRS.iter().map(Path::new).collect();
-    find_espeak_in(std::env::var_os("PATH").as_deref(), &extra)
-}
-
-/// Lookup with an explicit `PATH` value and extra directories (testable).
-pub fn find_espeak_in(path_var: Option<&OsStr>, extra: &[&Path]) -> Option<PathBuf> {
-    let from_path = path_var
-        .map(|p| std::env::split_paths(p).collect::<Vec<_>>())
-        .unwrap_or_default();
-    from_path
-        .iter()
-        .map(PathBuf::as_path)
-        .chain(extra.iter().copied())
-        .map(|d| d.join("espeak-ng"))
-        .find(|p| p.is_file())
+    crate::tools::homebrew("espeak-ng")
 }
 
 /// Punctuation espeak would drop; we keep it, as Kokoro's vocabulary has it.

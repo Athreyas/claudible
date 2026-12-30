@@ -11,6 +11,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - A settings window, opened with Settings… in the menu. It is a native Mac window with five panes (General, Voice, Reading, Shortcuts and Updates) and covers every setting that so far needed `claudible config set`. It follows changes made in the menu or a terminal.
 - Hear any voice before you choose it, with the Play button beside it.
 - Change a keyboard shortcut by pressing the new keys. Keys that are already taken or that would get in the way of typing are refused, with the reason.
+- `packaging/app.sh` builds claudible as a Mac app to try out: open it like any other app, and it shows Settings until Claude Code is connected. It is not signed yet and there is no download.
 - Connect Claude Code, check for problems, check for updates and uninstall, all without a terminal.
 
 ## [0.1.0] - Unreleased
@@ -44,6 +45,13 @@ First full release: `cargo install claudible`, with no version to type.
 - The update check starts again after 15 minutes when it fails, such as while offline, and doesn't run at all if the settings file can't be read.
 - The log no longer grows without limit.
 - `CLAUDE_CONFIG_DIR` is honoured, for those who moved Claude Code's folder.
+
+### Security
+
+- `say`, `afplay` and `launchctl` are run by their full macOS paths, and Homebrew programs from Homebrew's own folders first. Folders in `PATH` that are relative are ignored, so a project folder can't supply a program that claudible then runs.
+- Replies reach `say` through a pipe instead of its arguments, which other accounts on the same Mac could see while it spoke. Speech commands (`[[...]]`) in a reply are read as text.
+- `claudible kokoro install --from` checks the copy it installs, not the original.
+- Log files made by the menu-bar app are readable by you only, like the rest.
 
 ## [0.1.0-rc.4] - 2026-12-15
 

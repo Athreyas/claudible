@@ -17,6 +17,8 @@ pub enum InstallKind {
     /// `cargo install`: the binary is in this cargo `bin` directory.
     Cargo(PathBuf),
     Homebrew,
+    /// Inside a Mac app.
+    App,
     /// Built by hand or copied somewhere else.
     Other,
 }
@@ -25,11 +27,31 @@ pub fn install_kind(exe: &Path, cargo_home: &Path) -> InstallKind {
     if exe.components().any(|c| c.as_os_str() == "Cellar") {
         return InstallKind::Homebrew;
     }
+    if crate::bundle::app_of(exe).is_some() {
+        return InstallKind::App;
+    }
     let bin = cargo_home.join("bin");
     if exe.parent() == Some(bin.as_path()) {
         return InstallKind::Cargo(cargo_home.to_path_buf());
     }
     InstallKind::Other
+}
+
+impl InstallKind {
+    /// How the person gets a new version, for a copy that can't upgrade itself.
+    pub fn by_hand(&self) -> Option<&'static str> {
+        match self {
+            InstallKind::Cargo(_) => None,
+            InstallKind::Homebrew => Some("Run `brew upgrade claudible` in Terminal."),
+            InstallKind::App => Some("Download it and replace this copy."),
+            InstallKind::Other => Some("Install it the way this copy was installed."),
+        }
+    }
+}
+
+/// How the running program was installed.
+pub fn this_install() -> InstallKind {
+    install_kind(crate::bundle::this_program(), &cargo_home())
 }
 
 /// `CARGO_HOME`, else `~/.cargo` (the real home: cargo ignores CLAUDIBLE_HOME).
@@ -316,6 +338,13 @@ mod tests {
                 home
             ),
             InstallKind::Other
+        );
+        assert_eq!(
+            install_kind(
+                Path::new("/Applications/X.app/Contents/MacOS/claudible"),
+                home
+            ),
+            InstallKind::App
         );
     }
 
