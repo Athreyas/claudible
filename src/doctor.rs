@@ -63,6 +63,14 @@ fn our_events(settings: &Path) -> Vec<String> {
     out
 }
 
+/// Whether Claude Code runs both of our hooks.
+pub fn connected(settings: &Path) -> bool {
+    let events = our_events(settings);
+    ["Stop", "UserPromptSubmit"]
+        .iter()
+        .all(|e| events.iter().any(|x| x == e))
+}
+
 pub fn doctor(paths: &Paths) -> Vec<Check> {
     let mut out = Vec::new();
     out.push(check(

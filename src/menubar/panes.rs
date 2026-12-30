@@ -1,0 +1,221 @@
+//! What the settings window says for a given state. Pure, like `model`.
+use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
+use super::model::MenuState;
+use crate::upgrade::InstallKind;
+use std::path::Path;
+
+/// A line of text about something under way, and the button beside it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Offer {
+    pub text: String,
+    /// `None` while there is nothing to press.
+    pub button: Option<(&'static str, Action)>,
+    pub percent: Option<u8>,
+}
+
+fn offer(text: impl Into<String>, button: Option<(&'static str, Action)>) -> Offer {
+    Offer {
+        text: text.into(),
+        button,
+        percent: None,
+    }
+}
+
+/// Above the list of voices: what the natural voices still need, if anything.
+pub fn natural_voices(s: &MenuState) -> Option<Offer> {
+    if s.model_installed {
+        return s.espeak_missing.then(|| match &s.espeak_job {
+            JobStatus::Running => offer("Installing espeak-ng\u{2026}", None),
+            JobStatus::Failed(why) => offer(
+                format!("espeak-ng was not installed: {why}"),
+                Some(("Try Again", Action::InstallEspeak)),
+            ),
+            JobStatus::Idle => offer(
+                "They need a small helper called espeak-ng. Until then, the system voice is used.",
+                Some(("Install", Action::InstallEspeak)),
+            ),
+        });
+    }
+    Some(match &s.download {
+        DownloadStatus::Running(p) => Offer {
+            percent: Some(*p),
+            ..offer(format!("Downloading\u{2026} {p}%"), None)
+        },
+        DownloadStatus::Failed(why) => offer(
+            format!("The download stopped: {why}"),
+            Some(("Try Again", Action::DownloadKokoro)),
+        ),
+        DownloadStatus::Idle => offer(
+            "They sound much more like a person. A one-time download of 350 MB.",
+            Some(("Download", Action::DownloadKokoro)),
+        ),
+    })
+}
+
+pub fn updates(s: &MenuState) -> Offer {
+    match (&s.upgrade_job, &s.update) {
+        (JobStatus::Running, _) => offer("Installing. The app reopens when it is ready.", None),
+        (JobStatus::Failed(why), Some(_)) => offer(
+            format!("The update did not finish: {why}"),
+            Some(("Try Again", Action::Upgrade)),
+        ),
+        (_, Some(v)) => offer(
+            format!("Version {v} is ready to install."),
+            Some(("Update", Action::Upgrade)),
+        ),
+        (_, None) => match s.update_check {
+            UpdateCheck::Never => offer(
+                "Not checked since the app was opened.",
+                Some(("Check Now", Action::CheckUpdates)),
+            ),
+            UpdateCheck::Checking => offer("Checking\u{2026}", None),
+            UpdateCheck::Done => offer(
+                "This is the newest version.",
+                Some(("Check Again", Action::CheckUpdates)),
+            ),
+            UpdateCheck::Failed => offer(
+                "crates.io did not answer. Check the internet connection.",
+                Some(("Try Again", Action::CheckUpdates)),
+            ),
+        },
+    }
+}
+
+pub fn health(s: &MenuState) -> Offer {
+    match &s.health {
+        Health::Unknown => offer(
+            "Tests the connection, the voices and the permissions.",
+            Some(("Check Now", Action::CheckHealth)),
+        ),
+        Health::Checking => offer("Checking\u{2026}", None),
+        Health::Good => offer(
+            "The connection, the voices and the permissions all work.",
+            Some(("All Good", Action::CheckHealth)),
+        ),
+        Health::Bad(first, 1) => offer(first.clone(), Some(("Check Again", Action::CheckHealth))),
+        Health::Bad(first, n) => offer(
+            format!("{n} problems. The first: {first}"),
+            Some(("Check Again", Action::CheckHealth)),
+        ),
+    }
+}
+
+pub fn connection(s: &MenuState) -> (&'static str, &'static str, &'static str) {
+    if s.connected {
+        (
+            "Connected",
+            "Replies in Claude Code are read aloud on this Mac.",
+            "Reconnect",
+        )
+    } else {
+        (
+            "Not connected",
+            "Connect to have replies in Claude Code read aloud.",
+            "Connect",
+        )
+    }
+}
+
+pub fn sentences(n: u8) -> String {
+    format!("{n} sentence{}", if n == 1 { "" } else { "s" })
+}
+
+/// A folder the way Finder shows one: `Documents › notes`.
+pub fn folder(dir: &Path, home: &Path) -> String {
+    match dir.strip_prefix(home) {
+        Ok(rest) if rest.components().next().is_some() => rest
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" \u{203A} "),
+        _ => dir.display().to_string(),
+    }
+}
+
+/// How the program was installed, and the command that removes it.
+pub fn installed_with(kind: &InstallKind) -> (&'static str, Option<&'static str>) {
+    match kind {
+        InstallKind::Cargo(_) => ("cargo install", Some("cargo uninstall claudible")),
+        InstallKind::Homebrew => ("Homebrew", Some("brew uninstall claudible")),
+        InstallKind::Other => ("Copied or built by hand", None),
+    }
+}
+
+/// `Heart (American Woman)` -> `Heart`, `American Woman`.
+pub fn name_and_kind(label: &str) -> (&str, &str) {
+    match label.split_once(" (") {
+        Some((name, kind)) => (name, kind.strip_suffix(')').unwrap_or(kind)),
+        None => (label, ""),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn natural_voices_are_offered_until_they_can_speak() {
+        let mut s = MenuState::default();
+        let o = natural_voices(&s).unwrap();
+        assert_eq!(o.button, Some(("Download", Action::DownloadKokoro)));
+        s.download = DownloadStatus::Running(40);
+        let o = natural_voices(&s).unwrap();
+        assert_eq!((o.button, o.percent), (None, Some(40)));
+        s.download = DownloadStatus::Failed("no space left".into());
+        assert!(natural_voices(&s).unwrap().text.contains("no space left"));
+        s.model_installed = true;
+        s.espeak_missing = true;
+        let o = natural_voices(&s).unwrap();
+        assert_eq!(o.button, Some(("Install", Action::InstallEspeak)));
+        s.espeak_missing = false;
+        assert_eq!(natural_voices(&s), None);
+    }
+
+    #[test]
+    fn updates_offer_one_next_step() {
+        let mut s = MenuState::default();
+        assert_eq!(updates(&s).button.unwrap().1, Action::CheckUpdates);
+        s.update_check = UpdateCheck::Checking;
+        assert_eq!(updates(&s).button, None);
+        s.update_check = UpdateCheck::Done;
+        s.update = Some("9.9.9".into());
+        let o = updates(&s);
+        assert!(o.text.contains("9.9.9"));
+        assert_eq!(o.button, Some(("Update", Action::Upgrade)));
+        s.upgrade_job = JobStatus::Running;
+        assert_eq!(updates(&s).button, None);
+        s.upgrade_job = JobStatus::Failed("offline".into());
+        assert!(updates(&s).text.contains("offline"));
+    }
+
+    #[test]
+    fn health_names_the_first_problem() {
+        let mut s = MenuState {
+            health: Health::Bad("Stop hook installed: Run `claudible setup`".into(), 3),
+            ..MenuState::default()
+        };
+        assert!(health(&s).text.starts_with("3 problems"));
+        s.health = Health::Bad("One thing".into(), 1);
+        assert_eq!(health(&s).text, "One thing");
+    }
+
+    #[test]
+    fn folders_and_names_read_like_the_mac() {
+        let home = Path::new("/Users/me");
+        assert_eq!(
+            folder(Path::new("/Users/me/Documents/a"), home),
+            "Documents \u{203A} a"
+        );
+        assert_eq!(folder(home, home), "/Users/me");
+        assert_eq!(folder(Path::new("/Volumes/x"), home), "/Volumes/x");
+        assert_eq!(
+            name_and_kind("Eddy (English (UK))"),
+            ("Eddy", "English (UK)")
+        );
+        assert_eq!(name_and_kind("Fred"), ("Fred", ""));
+        assert_eq!(
+            (sentences(1), sentences(3)),
+            ("1 sentence".into(), "3 sentences".into())
+        );
+    }
+}
