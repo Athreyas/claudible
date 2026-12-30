@@ -136,7 +136,7 @@ fn settings_that_cannot_be_used_go_back_to_their_defaults() {
 
 #[test]
 fn connecting_points_everything_to_this_copy() {
-    use sezit::{doctor, hooks, login_item};
+    use sezit::{doctor, heard, hooks, login_item};
     let d = tempfile::tempdir().unwrap();
     let paths = Paths::under(d.path());
     let cargo = program(&d.path().join(".cargo/bin/sezit"), "");
@@ -145,6 +145,9 @@ fn connecting_points_everything_to_this_copy() {
         doctor::connect(&paths, one, &common::FakeCtl::default()).unwrap();
         login_item::add(&paths.launch_agents, one).unwrap();
         doctor::connect(&paths, other, &common::FakeCtl::default()).unwrap();
+        heard::record(&paths, heard::Outcome::Read);
+        doctor::connect(&paths, other, &common::FakeCtl::default()).unwrap();
+        assert!(heard::last(&paths).is_some(), "nothing new, nothing lost");
         let theirs = hooks::our_programs(&paths.claude_settings);
         assert_eq!(theirs, vec![other.clone(), other.clone()]);
         let plist = login_item::plist_path(&paths.launch_agents, login_item::LABEL);
