@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   window:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [panes, voice]
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -17,9 +21,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: window-${{ github.sha }}
+          key: window-${{ matrix.part }}-${{ github.sha }}
           restore-keys: window-
-      - run: cargo build --locked && bash .github/window.sh
+      - run: cargo build --locked && bash .github/window.sh ${{ matrix.part }}
   check:
     runs-on: macos-15
     timeout-minutes: 30
