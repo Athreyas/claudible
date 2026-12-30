@@ -6,39 +6,43 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Athreyas/claudible/main/docs/images/icon-dark.svg">
-  <img src="https://raw.githubusercontent.com/Athreyas/claudible/main/docs/images/icon-light.svg" alt="" width="96">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Athreyas/sezit/main/docs/images/icon-dark.svg">
+  <img src="https://raw.githubusercontent.com/Athreyas/sezit/main/docs/images/icon-light.svg" alt="" width="96">
 </picture>
 
-# Claudible
+# Sezit
 
-**Claude Code does the work. Claudible tells you how it went.**
+**Claude Code does the work. Sezit tells you how it went.**
 
 A small Mac menu-bar app that reads Claude Code's replies aloud,<br>
 on any plan, with every word spoken on your own Mac.
 
-[![crates.io](https://img.shields.io/crates/v/claudible)](https://crates.io/crates/claudible)
+[![crates.io](https://img.shields.io/crates/v/sezit)](https://crates.io/crates/sezit)
 ![Apple silicon Mac](https://img.shields.io/badge/Mac-Apple%20silicon-lightgrey)
 ![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)
 
 </div>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Athreyas/claudible/main/docs/images/screen-to-voice.svg" alt="On the left, a Claude Code reply with a code block, a command and a link. On the right, what Claudible says: the sentences, with the code and the command left out." width="900">
+  <img src="https://raw.githubusercontent.com/Athreyas/sezit/main/docs/images/screen-to-voice.svg" alt="On the left, a Claude Code reply with a code block, a command and a link. On the right, what Sezit says: the sentences, with the code and the command left out." width="900">
 </p>
 
-You give Claude Code a job, look away, and miss the moment it finishes. Claudible
+You give Claude Code a job, look away, and miss the moment it finishes. Sezit
 speaks the reply as soon as it's done, and leaves out what makes no sense by ear:
 code, commands, file paths and tables. Start typing and it goes quiet.
+
+> **Formerly Claudible.** The old name leaned too close to Claude's own, so the
+> app is now Sezit, said like "says it". It's the same app, and the version
+> numbers carry on: 0.1.0 follows the four Claudible release candidates.
 
 ## Quick start
 
 You need an Apple silicon Mac and [Rust](https://rustup.rs) 1.95 or newer.
 
 ```sh
-cargo install claudible   # takes several minutes to build
-claudible setup           # connects it to Claude Code, asks a few questions
-claudible say-test        # you should hear a short sample
+cargo install sezit   # takes several minutes to build
+sezit setup           # connects it to Claude Code, asks a few questions
+sezit say-test        # you should hear a short sample
 ```
 
 Ask Claude Code anything. The next reply is spoken.
@@ -55,17 +59,17 @@ in mobile cloud sessions. They are
 [not available on Enterprise](https://code.claude.com/docs/en/feature-availability#availability-by-subscription-plan)
 (checked December 29, 2026).
 
-If you have them and want a conversation, use them. Claudible is for you if:
+If you have them and want a conversation, use them. Sezit is for you if:
 
 - **your work account has no voice.** Your company is on Enterprise, or reaches
   Claude through a cloud provider.
-- **you live in the terminal.** Claudible works wherever Claude Code runs its
+- **you live in the terminal.** Sezit works wherever Claude Code runs its
   hooks on your Mac.
 - **you want to listen, not talk.** It reads finished replies and never uses your
   microphone.
 
 It relies only on Claude Code's hooks, which work with every plan and provider. On
-a managed Mac, your company can turn off hooks you add yourself. Claudible can't
+a managed Mac, your company can turn off hooks you add yourself. Sezit can't
 speak then, and it doesn't try to get around it.
 
 ## What you get
@@ -82,20 +86,20 @@ speak then, and it doesn't try to get around it.
   talk over each other.
 - **Transcripts, if you want them.** Off by default. Turn them on to save each
   conversation as Markdown.
-- **A clean way out.** `claudible uninstall` removes what setup added and leaves
+- **A clean way out.** `sezit uninstall` removes what setup added and leaves
   your other hooks alone.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Athreyas/claudible/main/docs/images/menu.svg" alt="Illustration of the Claudible menu-bar icon, its menu and its submenus" width="900">
+  <img src="https://raw.githubusercontent.com/Athreyas/sezit/main/docs/images/menu.svg" alt="Illustration of the Sezit menu-bar icon, its menu and its submenus" width="900">
 </p>
 
 ## A more natural voice
 
 ```sh
 brew install espeak-ng               # turns text into sounds for Kokoro
-claudible kokoro install             # one download, about 350 MB
-claudible config set engine kokoro
-claudible say-test
+sezit kokoro install             # one download, about 350 MB
+sezit config set engine kokoro
+sezit say-test
 ```
 
 You can also choose one under **Voice** in the menu, which offers the download.
@@ -109,7 +113,7 @@ built-in voice instead of nothing.
   is no account and no telemetry.
 - **It goes online on its own for one thing:** the menu-bar app asks crates.io
   whether there's a newer version, and sends nothing about you. Turn that off with
-  `claudible config set check_updates false`.
+  `sezit config set check_updates false`.
 - **It goes online when you ask** to download the Kokoro voice or to upgrade.
 - **It keeps one reply on disk,** the latest, so that you can repeat it. Only your
   user account can read that file.
@@ -120,13 +124,13 @@ built-in voice instead of nothing.
 
 | Command | What it does |
 |---|---|
-| `claudible mute`, `unmute` | Go quiet, or speak again |
-| `claudible stop` | Stop the current reading |
-| `claudible voices` | List the voices you can choose |
-| `claudible config` | Show your settings; `config set <key> <value>` changes one |
-| `claudible doctor` | Find what's wrong and say how to fix it |
-| `claudible upgrade` | Install the newest version |
-| `claudible uninstall` | Remove the hooks, the login item and the settings |
+| `sezit mute`, `unmute` | Go quiet, or speak again |
+| `sezit stop` | Stop the current reading |
+| `sezit voices` | List the voices you can choose |
+| `sezit config` | Show your settings; `config set <key> <value>` changes one |
+| `sezit doctor` | Find what's wrong and say how to fix it |
+| `sezit upgrade` | Install the newest version |
+| `sezit uninstall` | Remove the hooks, the login item and the settings |
 
 The [guide](docs/guide.md) covers every command, setting and shortcut, and what to
 do when something isn't working.
@@ -136,8 +140,8 @@ do when something isn't working.
 - It runs on Apple silicon Macs only. It has been tested on macOS 15 and 26.
 - It speaks when a reply is finished, not while Claude Code is still writing.
 - There is no Homebrew package yet.
-- **Coming from a release candidate?** Run `claudible setup` once after upgrading,
-  and press Return to keep each choice. This starts the new menu-bar app.
+- **Coming from Claudible?** Install Sezit and run `sezit setup`. It
+  [moves everything over](docs/guide.md#moving-from-claudible).
 
 The guide lists [what has been tested, and what hasn't](docs/guide.md#what-has-been-tested).
 
@@ -151,9 +155,9 @@ privately. Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), whichever you prefer.
 
-The Kokoro voice uses `espeak-ng` (GPL-3.0-or-later), which Claudible runs as a
+The Kokoro voice uses `espeak-ng` (GPL-3.0-or-later), which Sezit runs as a
 separate program and never links. Kokoro itself comes from
 [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), which gives its license
 as Apache-2.0.
 
-Claudible is an independent project. It isn't made or endorsed by Anthropic.
+Sezit is an independent project. It isn't made or endorsed by Anthropic.

@@ -1,5 +1,5 @@
-use claudible::hooks::*;
 use serde_json::Value;
+use sezit::hooks::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -20,11 +20,11 @@ fn setup(name: &str) -> (tempfile::TempDir, PathBuf) {
 }
 
 fn bin() -> PathBuf {
-    PathBuf::from("/opt/homebrew/bin/claudible")
+    PathBuf::from("/opt/homebrew/bin/sezit")
 }
 
 fn bak(p: &Path) -> PathBuf {
-    PathBuf::from(format!("{}.claudible-bak", p.display()))
+    PathBuf::from(format!("{}.sezit-bak", p.display()))
 }
 
 fn val(p: &Path) -> Value {
@@ -43,11 +43,11 @@ fn install_creates_missing_file() {
     assert!(text.ends_with("}\n"));
     let v: Value = serde_json::from_str(&text).unwrap();
     let stop = &v["hooks"]["Stop"][0]["hooks"][0];
-    assert_eq!(stop["command"], "/opt/homebrew/bin/claudible speak");
+    assert_eq!(stop["command"], "/opt/homebrew/bin/sezit speak");
     assert_eq!(stop["timeout"], 10);
     assert_eq!(stop["type"], "command");
     let ups = &v["hooks"]["UserPromptSubmit"][0]["hooks"][0];
-    assert_eq!(ups["command"], "/opt/homebrew/bin/claudible stop");
+    assert_eq!(ups["command"], "/opt/homebrew/bin/sezit stop");
     assert_eq!(ups["timeout"], 5);
 }
 
@@ -96,10 +96,7 @@ fn install_appends_in_existing_shape() {
         let last = n.last().unwrap();
         assert!(last.get("matcher").is_none());
         assert_eq!(last["hooks"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            last["hooks"][0]["command"],
-            "/opt/homebrew/bin/claudible speak"
-        );
+        assert_eq!(last["hooks"][0]["command"], "/opt/homebrew/bin/sezit speak");
     }
     let (_d, p) = setup("no_hooks.json");
     install(&p, &bin()).unwrap();
@@ -133,7 +130,7 @@ fn invalid_json_errors_and_file_untouched() {
 }
 
 #[test]
-fn backup_written_once_as_claudible_bak() {
+fn backup_written_once_as_sezit_bak() {
     let (_d, p) = setup("plain.json");
     let r = install(&p, &bin()).unwrap();
     assert_eq!(r.backup, Some(bak(&p)));
@@ -192,31 +189,31 @@ fn uninstall_missing_file_is_ok() {
 }
 
 #[test]
-fn is_ours_requires_exe_name_claudible_and_speak_or_stop() {
-    assert!(is_ours("/opt/homebrew/bin/claudible speak"));
-    assert!(is_ours("claudible stop"));
-    assert!(is_ours("'/Users/me/my dir/claudible' stop"));
-    assert!(is_ours("\"/Users/me/my dir/claudible\" speak"));
-    assert!(!is_ours("claudible-other speak"));
+fn is_ours_requires_exe_name_sezit_and_speak_or_stop() {
+    assert!(is_ours("/opt/homebrew/bin/sezit speak"));
+    assert!(is_ours("sezit stop"));
+    assert!(is_ours("'/Users/me/my dir/sezit' stop"));
+    assert!(is_ours("\"/Users/me/my dir/sezit\" speak"));
+    assert!(!is_ours("sezit-other speak"));
     assert!(!is_ours("/usr/bin/python3 speak.py"));
-    assert!(!is_ours("claudible speak extra"));
-    assert!(!is_ours("claudible"));
-    assert!(!is_ours("claudible mute"));
-    assert!(!is_ours("/x/notclaudible speak"));
+    assert!(!is_ours("sezit speak extra"));
+    assert!(!is_ours("sezit"));
+    assert!(!is_ours("sezit mute"));
+    assert!(!is_ours("/x/notsezit speak"));
     assert!(!is_ours(""));
-    assert!(!is_ours("claudible speak; rm -rf /"));
+    assert!(!is_ours("sezit speak; rm -rf /"));
 }
 
 #[test]
 fn install_quotes_paths_with_spaces() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("settings.json");
-    install(&p, Path::new("/Users/me/my dir/claudible")).unwrap();
+    install(&p, Path::new("/Users/me/my dir/sezit")).unwrap();
     let v = val(&p);
     let c = v["hooks"]["Stop"][0]["hooks"][0]["command"]
         .as_str()
         .unwrap();
-    assert_eq!(c, "'/Users/me/my dir/claudible' speak");
+    assert_eq!(c, "'/Users/me/my dir/sezit' speak");
     assert!(is_ours(c));
 }
 
@@ -315,9 +312,7 @@ fn install_through_symlink_writes_target() {
         .unwrap()
         .file_type()
         .is_symlink());
-    assert!(fs::read_to_string(&real)
-        .unwrap()
-        .contains("claudible speak"));
+    assert!(fs::read_to_string(&real).unwrap().contains("sezit speak"));
 }
 
 #[test]
@@ -365,8 +360,8 @@ fn restore_backup_replaces_atomically_keeping_mode_and_symlink() {
 #[test]
 fn install_repairs_hooks_of_a_copy_that_moved() {
     let (_d, p) = setup("multi_groups.json");
-    let old = Path::new("/opt/homebrew/bin/claudible");
-    let new = Path::new("/Users/a b/.cargo/bin/claudible");
+    let old = Path::new("/opt/homebrew/bin/sezit");
+    let new = Path::new("/Users/a b/.cargo/bin/sezit");
     install(&p, old).unwrap();
     let before = val(&p);
     let r = install(&p, new).unwrap();

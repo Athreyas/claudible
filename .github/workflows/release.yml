@@ -78,7 +78,7 @@ jobs:
           P12: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
           P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
-          keychain="$RUNNER_TEMP/claudible-build.keychain-db"
+          keychain="$RUNNER_TEMP/sezit-build.keychain-db"
           keychain_password="$(uuidgen)"
           echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security create-keychain -p "$keychain_password" "$keychain"
@@ -94,16 +94,16 @@ jobs:
         env:
           IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
-          codesign --force --options runtime --timestamp --sign "$IDENTITY" "target/$TARGET/release/claudible"
-          codesign --verify --strict --verbose=2 "target/$TARGET/release/claudible"
+          codesign --force --options runtime --timestamp --sign "$IDENTITY" "target/$TARGET/release/sezit"
+          codesign --verify --strict --verbose=2 "target/$TARGET/release/sezit"
 
       - name: Package
         run: |
-          name="claudible-${VERSION}-${TARGET}"
+          name="sezit-${VERSION}-${TARGET}"
           mkdir -p dist
-          # Flat layout (no wrapping directory) so Homebrew finds ./claudible.
-          cp "target/$TARGET/release/claudible" LICENSE-MIT LICENSE-APACHE README.md dist/
-          tar -C dist -czf "$name.tar.gz" claudible LICENSE-MIT LICENSE-APACHE README.md
+          # Flat layout (no wrapping directory) so Homebrew finds ./sezit.
+          cp "target/$TARGET/release/sezit" LICENSE-MIT LICENSE-APACHE README.md dist/
+          tar -C dist -czf "$name.tar.gz" sezit LICENSE-MIT LICENSE-APACHE README.md
           shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
           cat "$name.tar.gz.sha256"
           echo "ASSET=$name.tar.gz" >> "$GITHUB_ENV"
@@ -117,8 +117,8 @@ jobs:
           NOTARY_TEAM: ${{ secrets.APPLE_TEAM_ID }}
           NOTARY_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
-          ditto -c -k --keepParent "target/$TARGET/release/claudible" "$RUNNER_TEMP/claudible-notarize.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/claudible-notarize.zip" \
+          ditto -c -k --keepParent "target/$TARGET/release/sezit" "$RUNNER_TEMP/sezit-notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/sezit-notarize.zip" \
             --apple-id "$NOTARY_ID" --team-id "$NOTARY_TEAM" --password "$NOTARY_PASSWORD" --wait
 
       - name: Publish GitHub Release
@@ -126,15 +126,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           PRE=""
-          NOTES="See CHANGELOG.md. Apple Silicon Macs only. Install with: cargo install claudible"
+          NOTES="See CHANGELOG.md. Apple Silicon Macs only. Install with: cargo install sezit"
           case "$GITHUB_REF_NAME" in
             *-*)
               PRE="--prerelease"
-              NOTES="See CHANGELOG.md. Apple Silicon Macs only. Release candidate. Install with \`cargo install claudible --version $VERSION\` or download the tarball (unsigned unless the maintainer configured signing)."
+              NOTES="See CHANGELOG.md. Apple Silicon Macs only. Release candidate. Install with \`cargo install sezit --version $VERSION\` or download the tarball (unsigned unless the maintainer configured signing)."
               ;;
           esac
           gh release create "$GITHUB_REF_NAME" $PRE \
             "$ASSET" "$ASSET.sha256" \
-            --title "claudible $VERSION" \
+            --title "sezit $VERSION" \
             --notes "$NOTES" \
             --verify-tag

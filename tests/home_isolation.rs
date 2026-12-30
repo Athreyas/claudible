@@ -1,14 +1,14 @@
 //! Guard: nothing resolves or touches the real home when a test-style `Paths`
 //! is in use. Single test, because it mutates process environment variables.
 mod common;
-use claudible::config::Config;
-use claudible::menubar::actions::{apply, Action, ActionCtx, Outcome};
-use claudible::paths::Paths;
-use claudible::setup::run_setup_with;
 use common::{FakeCtl, FakeInstaller, FakeNotifier, FakeSpawner, Script};
+use sezit::config::Config;
+use sezit::menubar::actions::{apply, Action, ActionCtx, Outcome};
+use sezit::paths::Paths;
+use sezit::setup::run_setup_with;
 use std::path::{Path, PathBuf};
 
-const BIN: &str = "/opt/homebrew/bin/claudible";
+const BIN: &str = "/opt/homebrew/bin/sezit";
 
 fn assert_empty(dir: &Path) {
     let names: Vec<_> = std::fs::read_dir(dir)
@@ -52,21 +52,19 @@ fn run_setup_yes_to_archive(p: &Paths) {
 #[test]
 fn nothing_touches_the_real_home() {
     let fake_real = tempfile::tempdir().unwrap();
-    let claudible_home = tempfile::tempdir().unwrap();
+    let sezit_home = tempfile::tempdir().unwrap();
     std::env::set_var("HOME", fake_real.path());
-    std::env::set_var("CLAUDIBLE_HOME", claudible_home.path());
+    std::env::set_var("SEZIT_HOME", sezit_home.path());
     std::env::remove_var("CLAUDE_HOME");
     std::env::remove_var("CLAUDE_CONFIG_DIR");
-    let archive = claudible_home
-        .path()
-        .join("Documents/claudible/transcripts");
+    let archive = sezit_home.path().join("Documents/sezit/transcripts");
 
     // 1. Environment-resolved paths: setup (yes to archive), then the menu
     //    toggle with the archive_dir left unconfigured.
     let p = Paths::from_env();
-    assert_eq!(p.home, claudible_home.path());
+    assert_eq!(p.home, sezit_home.path());
     run_setup_yes_to_archive(&p);
-    assert!(archive.is_dir(), "archive not under CLAUDIBLE_HOME");
+    assert!(archive.is_dir(), "archive not under SEZIT_HOME");
     std::fs::remove_file(&p.config_file).unwrap();
     std::fs::remove_dir(&archive).unwrap();
     toggle_archive(&p);
@@ -74,8 +72,8 @@ fn nothing_touches_the_real_home() {
     assert_empty(fake_real.path());
 
     // 2. A test-style Paths while the environment still points at a "real"
-    //    home (CLAUDIBLE_HOME unset: the old code fell through to $HOME).
-    std::env::remove_var("CLAUDIBLE_HOME");
+    //    home (SEZIT_HOME unset: the old code fell through to $HOME).
+    std::env::remove_var("SEZIT_HOME");
     let other = tempfile::tempdir().unwrap();
     let q = Paths::under(other.path());
     run_setup_yes_to_archive(&q);
@@ -85,17 +83,14 @@ fn nothing_touches_the_real_home() {
     std::fs::write(&q.config_file, "speed = \"slow\"\n").unwrap();
     assert_eq!(
         Config::load(&q).unwrap().archive_dir,
-        other.path().join("Documents/claudible/transcripts")
+        other.path().join("Documents/sezit/transcripts")
     );
     toggle_archive(&q);
-    assert!(other
-        .path()
-        .join("Documents/claudible/transcripts")
-        .is_dir());
+    assert!(other.path().join("Documents/sezit/transcripts").is_dir());
     assert_empty(fake_real.path());
 
     // 3. Empty env values count as unset.
-    std::env::set_var("CLAUDIBLE_HOME", "");
+    std::env::set_var("SEZIT_HOME", "");
     assert_eq!(Paths::from_env().home, fake_real.path());
     std::env::set_var("HOME", "");
     assert_eq!(Paths::from_env().home, Path::new("/"));

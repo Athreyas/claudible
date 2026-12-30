@@ -6,41 +6,44 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [0.1.0] - Unreleased
 
-First full release: `cargo install claudible`, with no version to type.
+First full release: `cargo install sezit`, with no version to type.
+
+**Claudible is now called Sezit**, because the old name leaned too close to Claude's own. It's the same project, and the version numbers carry on. The release candidates below were published as `claudible`, and they keep that name here.
 
 ### Changed
 
+- The program, its package, its folders and its login item are called `sezit`. `sezit setup` moves a Claudible install over: hooks, settings, mute, the Kokoro voice, the login item and the settings backup. Transcripts stay where they are. See `docs/guide.md`. The variable `CLAUDIBLE_HOME` is now `SEZIT_HOME`.
 - New menu-bar icons, one for speaking (a voice fanning out from a point) and one for muted. They are single-colour, so macOS draws them white or black to match the rest of the menu bar (they were colour emoji).
 - Clicking the icon opens the menu, as in other menu-bar apps. (A left click used to toggle mute, and only a right click opened the menu.) Mute is the first item, and ⌃⌥M still works anywhere.
 - The menu follows Apple's guidelines: title-style labels, related items grouped, items dimmed when they can't be used, ⌘Q to quit, and the standard About window.
 - One Voice list instead of separate Voice and Engine submenus. Choosing a voice switches to its engine, and Play Sample is in the same place.
 - Kokoro is switched on when its download finishes, not before, so a failed download leaves your voice alone.
-- A new, much shorter README, which says who claudible is for now that Claude Code has voice calls of its own on some plans. The details moved to `docs/guide.md`, and the prompts for Claude Code to `docs/claude-prompts.md`.
-- `claudible` on its own prints the help, and says to run `claudible setup` if you haven't yet. It used to print nothing.
+- A new, much shorter README, which says who Sezit is for now that Claude Code has voice calls of its own on some plans. The details moved to `docs/guide.md`, and the prompts for Claude Code to `docs/claude-prompts.md`.
+- `sezit` on its own prints the help, and says to run `sezit setup` if you haven't yet. It used to print nothing.
 
 ### Fixed
 
 - The open menu no longer closes by itself when something changes, such as the download percentage.
-- `claudible upgrade` restarts the menu-bar app. It said so before, but left the old version running. **Release candidates still have this bug, so after upgrading from one, run `claudible setup` once or quit the app and start it again.**
+- `sezit upgrade` restarts the menu-bar app. The release candidates said so, but left the old version running.
 - Turning off Open at Login in the menu no longer quits the app and leaves the setting on.
 - Short Summary no longer reads code aloud, and counts sentences after leaving code, commands and tables out.
-- The reply read is always the one just finished. Claude Code writes its transcript in the background, so a quick reply could be missed or the previous one read again; claudible now uses the text Claude Code sends with the hook.
+- The reply read is always the one just finished. Claude Code writes its transcript in the background, so a quick reply could be missed or the previous one read again; sezit now uses the text Claude Code sends with the hook.
 - Words joined by a slash, such as "read/write" and "CI/CD", are read instead of skipped.
 - Two sessions finishing at the same moment no longer talk over each other.
-- `claudible setup` run again keeps your answers as the defaults, "no" turns a feature off, a hand-started menu-bar app is replaced, and hooks that point to a copy of claudible that has moved are repaired. It checks `settings.json` before any download.
-- `claudible doctor` reports a chosen system voice that is no longer on the Mac, an unreadable settings file, and hooks to a missing program. `claudible config set voice` refuses a name macOS doesn't list.
-- `claudible kokoro install` finds and replaces a damaged model file, and two downloads can no longer run at once.
-- `claudible uninstall` quits the menu-bar app and leaves no files of its own behind, apart from the settings backup, saved transcripts and (without `--purge`) the Kokoro voice.
-- `claudible upgrade` exits with an error when it can't upgrade (a Homebrew or downloaded copy).
+- `sezit setup` run again keeps your answers as the defaults, "no" turns a feature off, a hand-started menu-bar app is replaced, and hooks that point to a copy of sezit that has moved are repaired. It checks `settings.json` before any download.
+- `sezit doctor` reports a chosen system voice that is no longer on the Mac, an unreadable settings file, and hooks to a missing program. `sezit config set voice` refuses a name macOS doesn't list.
+- `sezit kokoro install` finds and replaces a damaged model file, and two downloads can no longer run at once.
+- `sezit uninstall` quits the menu-bar app and leaves no files of its own behind, apart from the settings backup, saved transcripts and (without `--purge`) the Kokoro voice.
+- `sezit upgrade` exits with an error when it can't upgrade (a Homebrew or downloaded copy).
 - The update check starts again after 15 minutes when it fails, such as while offline, and doesn't run at all if the settings file can't be read.
 - The log no longer grows without limit.
 - `CLAUDE_CONFIG_DIR` is honoured, for those who moved Claude Code's folder.
 
 ### Security
 
-- `say`, `afplay` and `launchctl` are run by their full macOS paths, and Homebrew programs from Homebrew's own folders first. Folders in `PATH` that are relative are ignored, so a project folder can't supply a program that claudible then runs.
+- `say`, `afplay` and `launchctl` are run by their full macOS paths, and Homebrew programs from Homebrew's own folders first. Folders in `PATH` that are relative are ignored, so a project folder can't supply a program that sezit then runs.
 - Replies reach `say` through a pipe instead of its arguments, which other accounts on the same Mac could see while it spoke. Speech commands (`[[...]]`) in a reply are read as text.
-- `claudible kokoro install --from` checks the copy it installs, not the original.
+- `sezit kokoro install --from` checks the copy it installs, not the original.
 - Log files made by the menu-bar app are readable by you only, like the rest.
 
 ## [0.1.0-rc.4] - 2026-12-15

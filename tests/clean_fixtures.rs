@@ -1,4 +1,4 @@
-use claudible::clean::{chunk, clean};
+use sezit::clean::{chunk, clean};
 use std::fs;
 
 #[test]

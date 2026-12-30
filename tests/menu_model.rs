@@ -1,12 +1,12 @@
-use claudible::config::{EngineKind, ReadMode, Speed};
-use claudible::menubar::actions::Action;
-use claudible::menubar::actions::DownloadStatus;
-use claudible::menubar::model::{build, same_shape, Item, MenuState};
-use claudible::menubar::voices::{
+use sezit::config::{EngineKind, ReadMode, Speed};
+use sezit::menubar::actions::Action;
+use sezit::menubar::actions::DownloadStatus;
+use sezit::menubar::model::{build, same_shape, Item, MenuState};
+use sezit::menubar::voices::{
     is_english_kokoro, is_novelty, kokoro_label, kokoro_split, parse_say_voices, KOKORO_ENGLISH,
     KOKORO_RECOMMENDED,
 };
-use claudible::shortcuts::Shortcuts;
+use sezit::shortcuts::Shortcuts;
 
 fn state() -> MenuState {
     MenuState::default()
@@ -183,7 +183,7 @@ fn labels_follow_apples_menu_style() {
         // Nothing here asks for more input, so no label ends in an ellipsis.
         assert!(!l.ends_with('\u{2026}'), "{l}");
     }
-    assert_eq!(all.last().unwrap(), "Quit Claudible");
+    assert_eq!(all.last().unwrap(), "Quit Sezit");
 }
 
 #[test]
@@ -349,14 +349,14 @@ fn download_row_shows_progress_and_retry() {
 
 #[test]
 fn update_row_tops_the_menu_and_tracks_the_job() {
-    use claudible::menubar::actions::JobStatus;
+    use sezit::menubar::actions::JobStatus;
     let mut s = state();
     assert!(!matches!(&build(&s).items[0], Item::Entry(e) if e.action == Action::Upgrade));
     s.update = Some("0.1.0-rc.4".into());
     let m = build(&s);
     match &m.items[0] {
         Item::Entry(e) => {
-            assert!(e.label == "Update to Claudible 0.1.0-rc.4", "{}", e.label);
+            assert!(e.label == "Update to Sezit 0.1.0-rc.4", "{}", e.label);
             assert_eq!(e.action, Action::Upgrade);
             assert!(e.enabled);
         }
@@ -365,7 +365,7 @@ fn update_row_tops_the_menu_and_tracks_the_job() {
     s.upgrade_job = JobStatus::Running;
     match &build(&s).items[0] {
         Item::Entry(e) => {
-            assert!(!e.enabled && e.label.starts_with("Updating to Claudible 0.1.0-rc.4"))
+            assert!(!e.enabled && e.label.starts_with("Updating to Sezit 0.1.0-rc.4"))
         }
         other => panic!("{other:?}"),
     }
@@ -380,7 +380,7 @@ fn update_row_tops_the_menu_and_tracks_the_job() {
 
 #[test]
 fn espeak_row_when_kokoro_ready_but_espeak_missing() {
-    use claudible::menubar::actions::JobStatus;
+    use sezit::menubar::actions::JobStatus;
     let mut s = state();
     s.engine = EngineKind::Kokoro;
     s.model_installed = true;

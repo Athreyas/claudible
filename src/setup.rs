@@ -3,7 +3,7 @@ use crate::login_item::{self, LaunchCtl};
 use crate::models::{self, ModelInstaller, RealInstaller};
 use crate::paths::Paths;
 use crate::prompt::Prompter;
-use crate::{hooks, ClaudibleError, Result};
+use crate::{hooks, Result, SezitError};
 use std::path::{Path, PathBuf};
 
 /// The `menubar` subcommand exists, so setup may offer the login item that runs it.
@@ -14,7 +14,7 @@ pub const ENGINE_OPTIONS: [&str; 2] = [
     "Kokoro voice (higher quality, one-time download of about 350 MB)",
 ];
 
-/// claudible v0.1 supports Apple Silicon macOS only.
+/// sezit v0.1 supports Apple Silicon macOS only.
 pub fn is_supported_platform() -> bool {
     cfg!(all(target_os = "macos", target_arch = "aarch64"))
 }
@@ -41,8 +41,8 @@ pub fn stable_bin_path(exe: &Path) -> PathBuf {
     }
 }
 
-fn io_err(what: String, e: std::io::Error) -> ClaudibleError {
-    ClaudibleError::new(what, e.to_string(), "Check the folder's permissions")
+fn io_err(what: String, e: std::io::Error) -> SezitError {
+    SezitError::new(what, e.to_string(), "Check the folder's permissions")
 }
 
 pub fn run_setup(p: &dyn Prompter, paths: &Paths, bin: &Path, ctl: &dyn LaunchCtl) -> Result<()> {
@@ -61,11 +61,23 @@ pub fn run_setup_with(
     const STEPS: usize = 4;
     p.banner();
     if !is_supported_platform() {
-        p.warn("claudible v0.1 targets Apple Silicon Macs. It may not work on this machine.");
+        p.warn("sezit v0.1 targets Apple Silicon Macs. It may not work on this machine.");
     }
 
     // Fail now, not after a long download, if the settings can't be edited.
     hooks::find_foreign_speakers(&paths.claude_settings)?;
+    let moved = crate::migrate::run(paths, bin, ctl);
+    if let Some(m) = &moved {
+        p.ok(match (m.settings, m.voices) {
+            (true, true) => "Moved your settings and voices over from Claudible, Sezit's old name",
+            (true, false) => "Moved your settings over from Claudible, Sezit's old name",
+            (false, true) => "Moved your voices over from Claudible, Sezit's old name",
+            (false, false) => "Took over from Claudible, Sezit's old name",
+        });
+        for e in &m.problems {
+            p.warn(&format!("{}: {}. {}", e.what, e.why, e.fix));
+        }
+    }
     let first_run = !paths.config_file.exists();
 
     p.step(1, STEPS, "Voice");
@@ -108,12 +120,14 @@ pub fn run_setup_with(
             hooks::remove_hooks(&paths.claude_settings, &foreign)?;
             p.ok("Removed the other speaker hooks (a backup of settings.json was kept)");
         } else {
-            p.warn("Kept the other speaker hooks: replies may be read twice. `claudible doctor` will flag this.");
+            p.warn("Kept the other speaker hooks: replies may be read twice. `sezit doctor` will flag this.");
         }
     }
 
     let report = hooks::install(&paths.claude_settings, bin)?;
-    if report.added.is_empty() {
+    if report.took_over {
+        p.ok("Claude Code now runs Sezit instead of Claudible");
+    } else if report.added.is_empty() {
         p.ok("Hooks already installed");
     } else {
         p.ok(&format!(
@@ -137,7 +151,7 @@ pub fn run_setup_with(
                 p.ok(&format!("Transcripts go to {}", cfg.archive_dir.display()));
             }
             Err(e) => p.warn(&format!(
-                "could not set up transcript saving, so it stays off. {}: {}. Fix the folder or choose another with `claudible config set archive_dir /path`, then run `claudible config set archive_enabled true`. (On macOS, ~/Documents may need a privacy permission for your terminal app.)",
+                "could not set up transcript saving, so it stays off. {}: {}. Fix the folder or choose another with `sezit config set archive_dir /path`, then run `sezit config set archive_enabled true`. (On macOS, ~/Documents may need a privacy permission for your terminal app.)",
                 e.what, e.why
             )),
         }
@@ -153,7 +167,8 @@ pub fn run_setup_with(
     } else {
         None
     };
-    if answer == Some(true) {
+    let keep_on = answer.is_none() && moved.as_ref().is_some_and(|m| m.login_item);
+    if answer == Some(true) || keep_on {
         // An older copy still running would keep the new one from starting.
         crate::upgrade::stop_menubar(paths);
         match login_item::enable(&paths.launch_agents, bin, ctl) {
@@ -175,6 +190,10 @@ pub fn run_setup_with(
         }
         if crate::upgrade::restart_menubar(paths, bin) == crate::upgrade::Restart::Restarted {
             p.ok("Restarted the menu-bar app");
+        } else if moved.as_ref().is_some_and(|m| m.app_was_running)
+            && crate::upgrade::start_menubar(paths, bin)
+        {
+            p.ok("Started the menu-bar app");
         }
     }
     let login = login.unwrap_or(if login_item::is_enabled(&paths.launch_agents) {
@@ -212,11 +231,14 @@ pub fn run_setup_with(
             ),
         ],
         &[
-            ("claudible say-test", "hear it now"),
-            ("claudible voices", "pick a voice"),
-            ("claudible doctor", "check everything"),
+            ("sezit say-test", "hear it now"),
+            ("sezit voices", "pick a voice"),
+            ("sezit doctor", "check everything"),
         ],
     );
+    if moved.is_some() {
+        p.info("Claudible itself is still installed. Once open Claude Code sessions are restarted, remove it with: cargo uninstall claudible");
+    }
     Ok(())
 }
 
@@ -251,7 +273,7 @@ pub fn offer_espeak(p: &dyn Prompter, installer: &dyn ModelInstaller) {
 /// Offer the one-time Kokoro download. A failure is never fatal: the engine
 /// stays Kokoro and speech falls back to `say` until the model is installed.
 fn offer_download(p: &dyn Prompter, paths: &Paths, installer: &dyn ModelInstaller) {
-    const RETRY: &str = "You can install it later with `claudible kokoro install`.";
+    const RETRY: &str = "You can install it later with `sezit kokoro install`.";
     if models::is_installed(paths) {
         p.ok("The Kokoro voice is already downloaded");
         return;

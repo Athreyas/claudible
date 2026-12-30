@@ -1,5 +1,5 @@
 use super::Engine;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -16,7 +16,7 @@ impl SayEngine {
 
     fn say(&self, chunk: &str) -> Result<std::process::ExitStatus> {
         let fail = |e: std::io::Error| {
-            ClaudibleError::new(
+            SezitError::new(
                 "Can't run the macOS `say` command",
                 e.to_string(),
                 "Check that /usr/bin/say exists; run `say -v ?` to list voices",
@@ -73,7 +73,7 @@ impl Engine for SayEngine {
                 status = voice.say(chunk)?;
             }
             if !status.success() {
-                return Err(ClaudibleError::new(
+                return Err(SezitError::new(
                     "`say` failed",
                     format!("it exited with {status}"),
                     "Check the voice name: run `say -v ?` to list installed voices",

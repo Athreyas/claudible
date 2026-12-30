@@ -1,13 +1,13 @@
 use crate::login_item::{self, LaunchCtl};
 use crate::paths::Paths;
-use crate::{hooks, speech, ClaudibleError, Result};
+use crate::{hooks, speech, Result, SezitError};
 use std::path::Path;
 
 fn remove_file(path: &Path) -> Result<()> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(ClaudibleError::new(
+        Err(e) => Err(SezitError::new(
             format!("Can't remove {}", path.display()),
             e.to_string(),
             "Delete it by hand",
@@ -31,7 +31,7 @@ fn remove_archive_state(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Remove claudible's hooks, login item and own files. Never touches the
+/// Remove sezit's hooks, login item and own files. Never touches the
 /// transcript archive. `purge` also removes downloaded models.
 pub fn run_uninstall(
     paths: &Paths,
@@ -39,7 +39,7 @@ pub fn run_uninstall(
     restore_backup: bool,
     ctl: &dyn LaunchCtl,
 ) -> Result<()> {
-    let mut failures: Vec<ClaudibleError> = Vec::new();
+    let mut failures: Vec<SezitError> = Vec::new();
     let mut note = |r: Result<()>| {
         if let Err(e) = r {
             failures.push(e);
@@ -50,7 +50,7 @@ pub fn run_uninstall(
     note(login_item::disable(&paths.launch_agents, ctl));
     // One started by hand is not launchd's to stop.
     if !crate::upgrade::stop_menubar(paths) {
-        note(Err(ClaudibleError::new(
+        note(Err(SezitError::new(
             "The menu-bar app is still running",
             "it did not quit",
             "Quit it from its menu",
@@ -79,7 +79,7 @@ pub fn run_uninstall(
 
     if purge && paths.models_dir.exists() {
         note(std::fs::remove_dir_all(&paths.models_dir).map_err(|e| {
-            ClaudibleError::new(
+            SezitError::new(
                 format!("Can't remove {}", paths.models_dir.display()),
                 e.to_string(),
                 "Delete the folder by hand",
@@ -89,7 +89,7 @@ pub fn run_uninstall(
     match failures.len() {
         0 => Ok(()),
         1 => Err(failures.remove(0)),
-        n => Err(ClaudibleError::new(
+        n => Err(SezitError::new(
             format!("Uninstall finished with {n} problems (everything else was done)"),
             failures
                 .iter()

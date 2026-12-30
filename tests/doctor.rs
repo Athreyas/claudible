@@ -1,16 +1,16 @@
 mod common;
-use claudible::doctor::doctor;
-use claudible::hooks;
-use claudible::paths::Paths;
-use claudible::uninstall::run_uninstall;
 use common::FakeCtl;
+use sezit::doctor::doctor;
+use sezit::hooks;
+use sezit::paths::Paths;
+use sezit::uninstall::run_uninstall;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-const BIN: &str = "/opt/homebrew/bin/claudible";
+const BIN: &str = "/opt/homebrew/bin/sezit";
 
-fn find<'a>(cs: &'a [claudible::doctor::Check], needle: &str) -> &'a claudible::doctor::Check {
+fn find<'a>(cs: &'a [sezit::doctor::Check], needle: &str) -> &'a sezit::doctor::Check {
     cs.iter()
         .find(|c| c.name.contains(needle))
         .unwrap_or_else(|| panic!("no check containing {needle}"))
@@ -23,7 +23,7 @@ fn doctor_flags_missing_hook_with_fix() {
     let cs = doctor(&p);
     let c = find(&cs, "Stop hook");
     assert!(!c.ok);
-    assert!(c.fix.as_deref().unwrap().contains("claudible setup"));
+    assert!(c.fix.as_deref().unwrap().contains("sezit setup"));
     assert!(!find(&cs, "UserPromptSubmit hook").ok);
     hooks::install(&p.claude_settings, Path::new(BIN)).unwrap();
     let cs = doctor(&p);
@@ -73,7 +73,7 @@ fn uninstall_removes_hooks_login_item_state() {
     let p = Paths::under(d.path());
     full_install(&p);
     let ctl = FakeCtl::default();
-    claudible::login_item::enable(&p.launch_agents, Path::new(BIN), &ctl).unwrap();
+    sezit::login_item::enable(&p.launch_agents, Path::new(BIN), &ctl).unwrap();
     let state = &p.state_dir;
     let archive = state.join("archive");
     fs::create_dir_all(&archive).unwrap();
@@ -84,7 +84,7 @@ fn uninstall_removes_hooks_login_item_state() {
         state.join("kokoro-1-0.wav"),
         archive.join("abc.json"),
         archive.join("abc.json.corrupt"),
-        claudible::log::old_log(&p),
+        sezit::log::old_log(&p),
     ] {
         fs::write(f, b"").unwrap();
     }
@@ -92,12 +92,12 @@ fn uninstall_removes_hooks_login_item_state() {
     fs::write(p.launch_agents.join("com.example.unrelated.plist"), b"x").unwrap();
     run_uninstall(&p, false, false, &ctl).unwrap();
     let t = fs::read_to_string(&p.claude_settings).unwrap();
-    assert!(!t.contains("claudible"));
-    assert!(!claudible::login_item::is_enabled(&p.launch_agents));
+    assert!(!t.contains("sezit"));
+    assert!(!sezit::login_item::is_enabled(&p.launch_agents));
     assert!(!p.config_file.exists() && !p.mute_flag.exists());
     assert!(!p.log_file.exists() && !p.last_reply.exists());
     assert!(p.models_dir.join("kokoro.onnx").exists());
-    assert!(!claudible::log::old_log(&p).exists());
+    assert!(!sezit::log::old_log(&p).exists());
     let left: Vec<_> = fs::read_dir(state)
         .map(|d| d.map(|e| e.unwrap().path()).collect())
         .unwrap_or_default();
@@ -141,12 +141,12 @@ fn uninstall_continues_after_hooks_error() {
     let p = Paths::under(d.path());
     full_install(&p);
     let ctl = FakeCtl::default();
-    claudible::login_item::enable(&p.launch_agents, Path::new(BIN), &ctl).unwrap();
+    sezit::login_item::enable(&p.launch_agents, Path::new(BIN), &ctl).unwrap();
     fs::write(&p.claude_settings, "{ not json").unwrap();
     let err = run_uninstall(&p, false, false, &ctl).unwrap_err();
     let all = format!("{} {} {}", err.what, err.why, err.fix);
     assert!(all.contains("settings.json"));
-    assert!(!claudible::login_item::is_enabled(&p.launch_agents));
+    assert!(!sezit::login_item::is_enabled(&p.launch_agents));
     assert!(!p.config_file.exists() && !p.mute_flag.exists());
 }
 
@@ -155,12 +155,12 @@ fn uninstall_restore_backup_without_backup_still_does_other_steps() {
     let d = tempfile::tempdir().unwrap();
     let p = Paths::under(d.path());
     full_install(&p);
-    fs::remove_file(format!("{}.claudible-bak", p.claude_settings.display())).ok();
+    fs::remove_file(format!("{}.sezit-bak", p.claude_settings.display())).ok();
     let ctl = FakeCtl::default();
-    claudible::login_item::enable(&p.launch_agents, Path::new(BIN), &ctl).unwrap();
+    sezit::login_item::enable(&p.launch_agents, Path::new(BIN), &ctl).unwrap();
     let err = run_uninstall(&p, false, true, &ctl).unwrap_err();
     assert!(format!("{} {}", err.what, err.why).contains("backup"));
-    assert!(!claudible::login_item::is_enabled(&p.launch_agents));
+    assert!(!sezit::login_item::is_enabled(&p.launch_agents));
     assert!(!p.config_file.exists());
 }
 
@@ -168,8 +168,8 @@ fn uninstall_restore_backup_without_backup_still_does_other_steps() {
 fn doctor_kokoro_model_check_needs_exact_sizes_and_exact_fix() {
     let d = tempfile::tempdir().unwrap();
     let p = Paths::under(d.path());
-    let cfg = claudible::config::Config {
-        engine: claudible::config::EngineKind::Kokoro,
+    let cfg = sezit::config::Config {
+        engine: sezit::config::EngineKind::Kokoro,
         ..Default::default()
     };
     cfg.save(&p).unwrap();
@@ -178,27 +178,23 @@ fn doctor_kokoro_model_check_needs_exact_sizes_and_exact_fix() {
     let cs = doctor(&p);
     let c = find(&cs, "Kokoro model");
     assert!(!c.ok);
-    assert_eq!(c.fix.as_deref(), Some("run: claudible kokoro install"));
+    assert_eq!(c.fix.as_deref(), Some("run: sezit kokoro install"));
 }
 
 #[test]
 fn doctor_reports_a_moved_program_and_a_broken_config() {
     let d = tempfile::tempdir().unwrap();
     let p = Paths::under(d.path());
-    hooks::install(&p.claude_settings, Path::new("/nonexistent/claudible")).unwrap();
+    hooks::install(&p.claude_settings, Path::new("/nonexistent/sezit")).unwrap();
     fs::create_dir_all(&p.config_dir).unwrap();
     fs::write(&p.config_file, "speed = \n").unwrap();
-    claudible::mute::set_muted(&p, true).unwrap();
+    sezit::mute::set_muted(&p, true).unwrap();
     let cs = doctor(&p);
     let c = find(&cs, "program that is gone");
-    assert!(!c.ok && c.fix.as_deref().unwrap().contains("claudible setup"));
+    assert!(!c.ok && c.fix.as_deref().unwrap().contains("sezit setup"));
     assert!(!find(&cs, "Settings file readable").ok);
     assert!(find(&cs, "Muted").ok);
     // A copy that is there raises nothing.
-    hooks::install(
-        &p.claude_settings,
-        Path::new(env!("CARGO_BIN_EXE_claudible")),
-    )
-    .unwrap();
+    hooks::install(&p.claude_settings, Path::new(env!("CARGO_BIN_EXE_sezit"))).unwrap();
     assert!(!doctor(&p).iter().any(|c| c.name.contains("gone")));
 }
