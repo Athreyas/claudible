@@ -32,6 +32,30 @@ has() { osascript -l JavaScript "$T/f.js" "$1" look | grep -q AX; }
 pane() { press "$1" 0 1; eq "pane $1" "$(se 'get title of window 1')" "$1"; }
 seed='{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"/usr/bin/true"}]}]}}'
 mkdir -p ~/.claude; echo "$seed" > ~/.claude/settings.json
+if [ "$1" = app ]; then
+  full() { screencapture -x "$T/$1.png"; sips -Z 1100 -s format jpeg "$T/$1.png" --out "$T/$1.jpg" >/dev/null; echo "PIC $1 $(base64 -i "$T/$1.jpg" | tr -d '\n')"; }
+  A=/Applications/Claudible.app; X=$A/Contents/MacOS/claudible; running() { pgrep -fl 'MacOS/claudible'; }
+  mkdir -p ~/.cargo/bin; cp target/release/claudible ~/.cargo/bin/claudible; ~/.cargo/bin/claudible setup </dev/null | tail -3; ~/.cargo/bin/claudible menubar >/dev/null 2>&1 & sleep 3
+  t "a cargo copy runs" pgrep -f 'cargo/bin/claudible menubar$'
+  time packaging/app.sh --install; sleep 4
+  t "app runs from Applications" running; t "the cargo copy made way" gone pgrep -f 'cargo/bin/claudible menubar$'
+  codesign -dv "$A" 2>&1 | grep -i "signature\|identifier\|teamid"; du -sh "$A"; spctl --status; spctl -a -vv "$A"
+  eq "Settings opens by itself" "$(se 'count of windows')" 1; t "says it is another copy" sees "Connected to another copy"; pic app-elsewhere
+  press "Use This Copy" 0 2; t "connected" sees "Connected"; n0=$(grep -c "$X" ~/.claude/settings.json); eq "both hooks run the app" "$n0" 2
+  key 'keystroke "w" using command down'; eq "window closed" "$(se 'count of windows')" 0
+  open -a "$A"; sleep 2; eq "opening again shows Settings" "$(se 'count of windows')" 1; eq "still one app" "$(running | wc -l | tr -d ' ')" 1
+  echo '{"session_id":"a","hook_event_name":"Stop","last_assistant_message":"Hello from the app."}' | "$X" speak; t "a reply is spoken" w 5 pgrep -x say; "$X" stop
+  pane Updates; pic app-updates; t "says Mac app" sees "Mac app"; pane Voice; pic app-voice
+  pane General; press "Open at Login" 0 2; t "login item runs the app" grep -q "$X" ~/Library/LaunchAgents/com.claudible.menubar.plist
+  menu "Quit"; t "quits" w 4 gone running; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.claudible.menubar.plist; sleep 3; t "starts at login" running; eq "quietly" "$(se 'count of windows')" 0
+  open -a "$A"; sleep 2; eq "opened after a login start: Settings" "$(se 'count of windows')" 1; eq "one app then too" "$(running | wc -l | tr -d ' ')" 1; running
+  open /Applications; sleep 2; full finder
+  press "Uninstall…" 0 1.5; full app-alert; press Uninstall 0 4; t "uninstall quits it" gone running; grep -c claudible ~/.claude/settings.json
+  # As a download that was never moved: quarantined, in Downloads
+  mkdir -p ~/Downloads/dl; ditto -c -k --keepParent "$A" ~/Downloads/dl/a.zip; mv "$A" ~/.Trash/; (cd ~/Downloads/dl && ditto -x -k a.zip .); xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;$(uuidgen)" ~/Downloads/dl/Claudible.app
+  xattr -p com.apple.quarantine ~/Downloads/dl/Claudible.app; open ~/Downloads/dl/Claudible.app & sleep 6; full downloaded; running
+  spctl -a -vv ~/Downloads/dl/Claudible.app; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
+fi
 "$B" menubar >"$T/log" 2>&1 & sleep 3
 tray; screencapture -x "$T/m.png"; sips -Z 1400 -s format jpeg "$T/m.png" --out "$T/m.jpg" >/dev/null 2>&1; echo "PIC menu $(base64 -i "$T/m.jpg" | tr -d '\n')"
 key 'key code 53'
