@@ -5,6 +5,7 @@ pub mod actions;
 pub mod icon;
 pub mod lock;
 pub mod model;
+pub mod panes;
 pub mod voices;
 #[cfg(target_os = "macos")]
 pub mod window;
@@ -48,6 +49,8 @@ enum Ev {
     State(Box<MenuState>, bool),
     /// A global shortcut was pressed (hotkey id).
     Hotkey(u32),
+    /// New keys are being pressed in the settings window, so ours must not act.
+    Recording(bool),
     Quit,
 }
 
@@ -336,7 +339,7 @@ impl Hotkeys {
             OsascriptNotifier.notify(
                 "Claudible",
                 &format!(
-                    "Shortcut {} is in use by another app. Change it with `claudible config set shortcut_stop|shortcut_repeat|shortcut_mute <keys>`.",
+                    "Shortcut {} is in use by another app. Change it in Settings, under Shortcuts.",
                     failed.join(", ")
                 ),
             );
@@ -358,7 +361,7 @@ fn spawn_update_checker(paths: Paths) {
             // An unreadable config may hold `check_updates = false`: don't check.
             let enabled = crate::config::Config::load(&paths).is_ok_and(|c| c.check_updates);
             let checked = if enabled {
-                check_for_update(&paths)
+                actions::check_for_update(&paths, Some(&OsascriptNotifier))
             } else {
                 actions::set_update_available(None);
                 true
@@ -366,36 +369,6 @@ fn spawn_update_checker(paths: Paths) {
             std::thread::sleep(if checked { UPDATE_EVERY } else { UPDATE_RETRY });
         }
     });
-}
-
-/// Returns false if crates.io could not be asked.
-fn check_for_update(paths: &Paths) -> bool {
-    let Ok(current) = semver::Version::parse(env!("CARGO_PKG_VERSION")) else {
-        return true;
-    };
-    match crate::upgrade::fetch_versions() {
-        Ok((max, stable)) => {
-            let newer = crate::upgrade::newer_version(&current, max.as_deref(), stable.as_deref())
-                .map(|v| v.to_string());
-            if actions::set_update_available(newer.clone()) {
-                if let Some(v) = newer {
-                    log(paths, &format!("update available: {v}"));
-                    OsascriptNotifier.notify(
-                        "Claudible",
-                        &format!("Claudible {v} is available. Open the menu to update."),
-                    );
-                }
-            }
-            true
-        }
-        Err(e) => {
-            log(
-                paths,
-                &format!("update check failed: {}: {}", e.what, e.why),
-            );
-            false
-        }
-    }
 }
 
 fn fatal(e: &ClaudibleError) -> ! {
@@ -482,6 +455,7 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
     let mut about: Option<Menu> = None;
     #[cfg(target_os = "macos")]
     let mut settings: Option<(window::SettingsWindow, Menu)> = None;
+    let mut recording = false;
     let mut current = initial;
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
@@ -513,13 +487,21 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
                             t.set_menu(Some(Box::new(menu)));
                         }
                     }
-                    if let Some(hk) = &mut hotkeys {
+                    if let Some(hk) = hotkeys.as_mut().filter(|_| !recording) {
                         hk.apply(&current.shortcuts, &paths, selftest);
                     }
                     #[cfg(target_os = "macos")]
                     if let Some((w, _)) = &settings {
                         w.update(&current);
                     }
+                }
+            }
+            Event::UserEvent(Ev::Recording(on)) => {
+                recording = on;
+                if let Some(hk) = &mut hotkeys {
+                    let none = Shortcuts::default();
+                    let wanted = if on { &none } else { &current.shortcuts };
+                    hk.apply(wanted, &paths, true);
                 }
             }
             Event::UserEvent(Ev::Hotkey(id)) => {
@@ -534,9 +516,18 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
                     if settings.is_none() {
                         let (paths, bin, proxy, cache) =
                             (paths.clone(), bin.clone(), proxy.clone(), cache.clone());
+                        let (home, p) = (paths.home.clone(), proxy.clone());
                         let send = move |a| dispatch(a, &paths, &bin, &proxy, &cache);
-                        settings = window::SettingsWindow::new(Rc::new(send), &current)
-                            .map(|w| (w, window_shortcuts()));
+                        let record = move |on| {
+                            let _ = p.send_event(Ev::Recording(on));
+                        };
+                        settings = window::SettingsWindow::new(
+                            Rc::new(send),
+                            Rc::new(record),
+                            home,
+                            &current,
+                        )
+                        .map(|w| (w, window_shortcuts()));
                     }
                     if let Some((w, _)) = &settings {
                         w.open(&current);

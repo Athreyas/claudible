@@ -1,16 +1,24 @@
 //! The settings window: Apple's own controls, laid out in code. Like the menu,
 //! it shows a `MenuState` and turns clicks into `Action`s, so the menu, the
 //! window and the command line always agree. Main thread only.
-use super::actions::{Action, DownloadStatus, JobStatus};
+use super::actions::{Action, Health, TITLE};
 use super::model::MenuState;
+use super::panes::{self, Offer};
 use super::voices::{kokoro_label, kokoro_split, SYSTEM_DEFAULT};
-use crate::config::{EngineKind, Speed};
-use objc2::rc::Retained;
+use crate::config::{EngineKind, ReadMode, Speed};
+use crate::shortcuts::{self, Shortcuts};
+use crate::upgrade::{cargo_home, install_kind};
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
-use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{
+    define_class, msg_send, sel, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly,
+};
 use objc2_app_kit::*;
-use objc2_foundation::{NSArray, NSEdgeInsets, NSInteger, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{
+    NSArray, NSEdgeInsets, NSInteger, NSPoint, NSRect, NSSize, NSString, NSURL,
+};
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -20,9 +28,16 @@ const MARGIN: f64 = 24.0;
 const INNER: f64 = WIDTH - 2.0 * MARGIN;
 /// How long a sample may take to start before Play is offered again.
 const SAMPLE_START: Duration = Duration::from_secs(3);
+/// The longest summary the window offers.
+const MAX_SENTENCES: u8 = 20;
+/// Key codes that don't name a shortcut.
+const ESCAPE: u16 = 53;
+const DELETE: u16 = 51;
+const FORWARD_DELETE: u16 = 117;
 
 type Handler = Rc<dyn Fn(&NSControl)>;
 type Refresh = Box<dyn Fn(&MenuState)>;
+type Heard = Rc<dyn Fn(Press)>;
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and Target has no Drop.
@@ -141,6 +156,126 @@ impl Panes {
     }
 }
 
+define_class!(
+    // SAFETY: the overridden method calls super, as documented.
+    #[unsafe(super(NSWindow, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    /// Stops waiting for new keys when the person turns to something else.
+    struct Window;
+
+    impl Window {
+        #[unsafe(method(resignKeyWindow))]
+        fn resign_key(&self) {
+            self.makeFirstResponder(None);
+            // SAFETY: no arguments.
+            let _: () = unsafe { msg_send![super(self), resignKeyWindow] };
+        }
+    }
+
+    unsafe impl NSObjectProtocol for Window {}
+);
+
+/// What was pressed while a shortcut was being recorded.
+enum Press {
+    /// In the form `shortcuts::parse` takes.
+    Keys(String),
+    Clear,
+    Cancel,
+}
+
+#[derive(Default)]
+struct RecorderState {
+    on: Cell<bool>,
+    heard: RefCell<Option<Heard>>,
+}
+
+define_class!(
+    // SAFETY: the overridden methods call super for what they don't take.
+    #[unsafe(super(NSButton, NSControl, NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = RecorderState]
+    /// A button that takes the next keys pressed as a shortcut.
+    struct Recorder;
+
+    impl Recorder {
+        #[unsafe(method(acceptsFirstResponder))]
+        fn accepts_first_responder(&self) -> bool {
+            // SAFETY: no arguments.
+            self.ivars().on.get() || unsafe { msg_send![super(self), acceptsFirstResponder] }
+        }
+
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            if !self.hear(event) {
+                // SAFETY: same argument, passed on.
+                let _: () = unsafe { msg_send![super(self), keyDown: event] };
+            }
+        }
+
+        // Combinations with Command arrive here instead.
+        #[unsafe(method(performKeyEquivalent:))]
+        fn perform_key_equivalent(&self, event: &NSEvent) -> bool {
+            // SAFETY: same argument, passed on.
+            self.hear(event) || unsafe { msg_send![super(self), performKeyEquivalent: event] }
+        }
+
+        #[unsafe(method(resignFirstResponder))]
+        fn resign_first_responder(&self) -> bool {
+            if self.ivars().on.get() {
+                self.tell(Press::Cancel);
+            }
+            // SAFETY: no arguments.
+            unsafe { msg_send![super(self), resignFirstResponder] }
+        }
+    }
+
+    unsafe impl NSObjectProtocol for Recorder {}
+);
+
+impl Recorder {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(RecorderState::default());
+        let zero = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
+        // SAFETY: NSView's designated initializer.
+        unsafe { msg_send![super(this), initWithFrame: zero] }
+    }
+
+    fn tell(&self, press: Press) {
+        let heard = self.ivars().heard.borrow().clone();
+        if let Some(f) = heard {
+            f(press);
+        }
+    }
+
+    /// Returns whether the keys were for us.
+    fn hear(&self, event: &NSEvent) -> bool {
+        if !self.ivars().on.get() {
+            return false;
+        }
+        let flags = event.modifierFlags();
+        let mut keys: Vec<&str> = [
+            (NSEventModifierFlags::Control, "ctrl"),
+            (NSEventModifierFlags::Option, "alt"),
+            (NSEventModifierFlags::Shift, "shift"),
+            (NSEventModifierFlags::Command, "cmd"),
+        ]
+        .iter()
+        .filter(|(f, _)| flags.contains(*f))
+        .map(|(_, name)| *name)
+        .collect();
+        let press = match event.keyCode() {
+            ESCAPE => Press::Cancel,
+            DELETE | FORWARD_DELETE if keys.is_empty() => Press::Clear,
+            code => {
+                keys.push(shortcuts::key_name(code).unwrap_or("?"));
+                Press::Keys(keys.join("+"))
+            }
+        };
+        self.tell(press);
+        true
+    }
+}
+
 fn symbol_image(name: &str, description: &NSString) -> Option<Retained<NSImage>> {
     NSImage::imageWithSystemSymbolName_accessibilityDescription(
         &NSString::from_str(name),
@@ -153,6 +288,9 @@ struct Ui {
     mtm: MainThreadMarker,
     target: Retained<Target>,
     send: Rc<dyn Fn(Action)>,
+    /// Told when a shortcut is being recorded, and when that is over.
+    recording: Rc<dyn Fn(bool)>,
+    home: PathBuf,
     refresh: RefCell<Vec<Refresh>>,
 }
 
@@ -188,7 +326,7 @@ impl Ui {
             NSFont::smallSystemFontSize(),
         )));
         l.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        l.setPreferredMaxLayoutWidth(340.0);
+        l.setPreferredMaxLayoutWidth(370.0);
         l
     }
 
@@ -235,7 +373,6 @@ impl Ui {
         r.setTranslatesAutoresizingMaskIntoConstraints(false);
         r.addSubview(left);
         for c in [
-            r.widthAnchor().constraintEqualToConstant(INNER),
             r.heightAnchor()
                 .constraintGreaterThanOrEqualToConstant(40.0),
             left.leadingAnchor()
@@ -275,7 +412,6 @@ impl Ui {
         line.setTranslatesAutoresizingMaskIntoConstraints(false);
         holder.addSubview(&line);
         for c in [
-            holder.widthAnchor().constraintEqualToConstant(INNER),
             holder.heightAnchor().constraintEqualToConstant(1.0),
             line.heightAnchor().constraintEqualToConstant(1.0),
             line.topAnchor()
@@ -316,15 +452,89 @@ impl Ui {
         holder
     }
 
+    /// Add `row` to `column`, as wide as the column.
+    fn add_row(&self, column: &NSStackView, row: &NSView) {
+        column.addArrangedSubview(row);
+        row.widthAnchor()
+            .constraintEqualToAnchor(&column.widthAnchor())
+            .setActive(true);
+    }
+
     fn rows(&self, rows: &[&NSView]) -> Retained<NSView> {
         let column = self.column(0.0);
+        column
+            .widthAnchor()
+            .constraintEqualToConstant(INNER)
+            .setActive(true);
         for (i, r) in rows.iter().enumerate() {
             if i > 0 {
-                column.addArrangedSubview(&self.line());
+                self.add_row(&column, &self.line());
             }
-            column.addArrangedSubview(r);
+            self.add_row(&column, r);
         }
         self.group(&column)
+    }
+
+    /// A row's title with an explanation under it.
+    fn titled(&self, title: &NSView, note: &NSView) -> Retained<NSStackView> {
+        let words = self.column(2.0);
+        words.addArrangedSubview(title);
+        words.addArrangedSubview(note);
+        words
+    }
+
+    /// A row with a switch; `get` says whether it is on.
+    fn switch(
+        &self,
+        name: &str,
+        note: &str,
+        get: fn(&MenuState) -> bool,
+        set: fn(bool) -> Action,
+    ) -> Retained<NSView> {
+        let c = NSSwitch::new(self.mtm);
+        c.setTranslatesAutoresizingMaskIntoConstraints(false);
+        c.setAccessibilityLabel(Some(&NSString::from_str(name)));
+        let (send, me) = (self.send.clone(), c.clone());
+        self.on(&c, move |_| {
+            send(set(me.state() == NSControlStateValueOn));
+        });
+        let me = c.clone();
+        self.show(move |s| {
+            // Setting the same state again would cut its animation short.
+            if me.state() != state(get(s)) {
+                me.setState(state(get(s)));
+            }
+        });
+        self.row(&self.titled(&self.label(name), &self.note(note)), Some(&c))
+    }
+
+    /// Text and a button that both follow an `Offer`.
+    fn follow(
+        &self,
+        note: &Retained<NSTextField>,
+        button: &Retained<NSButton>,
+        get: fn(&MenuState) -> Option<Offer>,
+    ) {
+        let next: Rc<RefCell<Option<Action>>> = Rc::default();
+        let (send, n) = (self.send.clone(), next.clone());
+        self.on(button, move |b| {
+            let action = n.take();
+            if let Some(a) = action {
+                b.setEnabled(false); // until the next state says otherwise
+                send(a);
+            }
+        });
+        let (note, button) = (note.clone(), button.clone());
+        self.show(move |s| {
+            let Some(o) = get(s) else { return };
+            note.setStringValue(&NSString::from_str(&o.text));
+            button.setHidden(o.button.is_none());
+            button.setEnabled(true);
+            if let Some((title, _)) = &o.button {
+                button.setTitle(&NSString::from_str(title));
+            }
+            next.replace(o.button.map(|(_, a)| a));
+        });
     }
 
     fn pane(&self) -> Retained<NSStackView> {
@@ -394,57 +604,37 @@ struct Voices {
     system: Vec<String>,
 }
 
-fn voice_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
+fn voice_pane(ui: &Rc<Ui>, rows: &Rc<RefCell<Vec<VoiceRow>>>) -> Retained<NSStackView> {
     let pane = ui.pane();
 
     // The natural voices' download, or the helper they need.
-    let title = ui.label("Natural voices");
-    let detail = ui.note("");
-    let words = ui.column(2.0);
-    words.addArrangedSubview(&title);
-    words.addArrangedSubview(&detail);
+    let note = ui.note("");
+    let words = ui.titled(&ui.label("Natural voices"), &note);
     let get = ui.button("Download");
     let bar = NSProgressIndicator::new(ui.mtm);
     bar.setTranslatesAutoresizingMaskIntoConstraints(false);
     bar.setIndeterminate(false);
     bar.setMaxValue(100.0);
     bar.widthAnchor()
-        .constraintEqualToConstant(150.0)
+        .constraintEqualToConstant(120.0)
         .setActive(true);
     let right = ui.stack(NSUserInterfaceLayoutOrientation::Horizontal, 8.0);
     right.addArrangedSubview(&bar);
     right.addArrangedSubview(&get);
-    let offer = ui.group(&ui.row(&words, Some(&right)));
-    let wanted = Rc::new(Cell::new(false)); // true: espeak-ng, false: the voices
-    let (send, w) = (ui.send.clone(), wanted.clone());
-    ui.on(&get, move |_| {
-        send(if w.get() {
-            Action::InstallEspeak
-        } else {
-            Action::DownloadKokoro
-        });
-    });
+    let offer = ui.rows(&[&*ui.row(&words, Some(&right))]);
     pane.addArrangedSubview(&offer);
-    ui.show({
-        let offer = offer.clone();
-        move |s| {
-            let helper = s.model_installed && s.espeak_missing;
-            wanted.set(helper);
-            offer.setHidden(s.model_installed && !helper);
-            let (text, action, percent) = offer_words(s, helper);
-            detail.setStringValue(&NSString::from_str(&text));
-            get.setHidden(action.is_none());
-            if let Some(a) = action {
-                get.setTitle(&NSString::from_str(a));
-            }
-            bar.setHidden(percent.is_none());
-            bar.setDoubleValue(f64::from(percent.unwrap_or(0)));
-        }
+    ui.follow(&note, &get, panes::natural_voices);
+    ui.show(move |s| {
+        let o = panes::natural_voices(s);
+        offer.setHidden(o.is_none());
+        let percent = o.and_then(|o| o.percent);
+        bar.setHidden(percent.is_none());
+        bar.setDoubleValue(f64::from(percent.unwrap_or(0)));
     });
 
     let (list, scroll) = voice_scroller(ui);
     pane.addArrangedSubview(&ui.group(&scroll));
-    let rows: Rc<RefCell<Vec<VoiceRow>>> = Rc::default();
+    let rows = rows.clone();
     let built: RefCell<Option<Voices>> = RefCell::new(None);
     let playing: Rc<RefCell<Option<(String, Instant)>>> = Rc::default();
     let this = Rc::downgrade(ui);
@@ -492,39 +682,6 @@ fn voice_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
     pane
 }
 
-/// What the offer above the list says: its text, its button and its progress.
-fn offer_words(s: &MenuState, helper: bool) -> (String, Option<&'static str>, Option<u8>) {
-    if helper {
-        return match &s.espeak_job {
-            JobStatus::Running => ("Installing espeak-ng\u{2026}".into(), None, None),
-            JobStatus::Failed(why) => (
-                format!("espeak-ng was not installed: {why}"),
-                Some("Try Again"),
-                None,
-            ),
-            JobStatus::Idle => (
-                "They need a small helper called espeak-ng. Until then, the system voice is used."
-                    .into(),
-                Some("Install"),
-                None,
-            ),
-        };
-    }
-    match &s.download {
-        DownloadStatus::Running(p) => (format!("Downloading\u{2026} {p}%"), None, Some(*p)),
-        DownloadStatus::Failed(why) => (
-            format!("The download stopped: {why}"),
-            Some("Try Again"),
-            None,
-        ),
-        DownloadStatus::Idle => (
-            "They sound much more like a person. A one-time download of 350 MB.".into(),
-            Some("Download"),
-            None,
-        ),
-    }
-}
-
 /// An empty list that scrolls, and the scroll view around it.
 fn voice_scroller(ui: &Ui) -> (Retained<NSStackView>, Retained<NSScrollView>) {
     let list = ui.column(0.0);
@@ -541,7 +698,8 @@ fn voice_scroller(ui: &Ui) -> (Retained<NSStackView>, Retained<NSScrollView>) {
         list.topAnchor().constraintEqualToAnchor(&clip.topAnchor()),
         list.leadingAnchor()
             .constraintEqualToAnchor(&clip.leadingAnchor()),
-        list.widthAnchor().constraintEqualToConstant(INNER),
+        list.widthAnchor()
+            .constraintEqualToAnchor(&clip.widthAnchor()),
     ] {
         c.setActive(true);
     }
@@ -571,11 +729,10 @@ fn fill_voices(
             NSFont::smallSystemFontSize(),
         )));
         h.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        list.addArrangedSubview(&ui.row(&h, None));
+        ui.add_row(list, &ui.row(&h, None));
         for name in names {
-            list.addArrangedSubview(&ui.line());
-            let row = voice_row(ui, engine, name, rows, playing);
-            list.addArrangedSubview(&row);
+            ui.add_row(list, &ui.line());
+            ui.add_row(list, &voice_row(ui, engine, name, rows, playing));
         }
     }
 }
@@ -587,16 +744,9 @@ fn voice_row(
     rows: &Rc<RefCell<Vec<VoiceRow>>>,
     playing: &Rc<RefCell<Option<(String, Instant)>>>,
 ) -> Retained<NSView> {
-    // "Heart (American Woman)": the second part is shown in grey.
-    let label = if engine == EngineKind::Kokoro {
-        kokoro_label(name)
-    } else {
-        name.to_string()
-    };
-    let (title, kind) = match label.split_once(" (") {
-        Some((a, b)) if engine == EngineKind::Kokoro => (a, b.trim_end_matches(')')),
-        _ => (label.as_str(), ""),
-    };
+    let label = kokoro_label(name);
+    // The second part of the name is shown in grey.
+    let (title, kind) = panes::name_and_kind(&label);
     // SAFETY: no target or action yet; `on` sets both.
     let radio = unsafe {
         NSButton::radioButtonWithTitle_target_action(&NSString::from_str(title), None, None, ui.mtm)
@@ -677,6 +827,19 @@ fn show_voices(s: &MenuState, rows: &[VoiceRow], playing: Option<&(String, Insta
     show_play(rows, playing);
 }
 
+/// Scroll the list to the chosen voice.
+fn show_chosen(rows: &[VoiceRow]) {
+    let chosen = rows
+        .iter()
+        .find(|r| r.radio.state() == NSControlStateValueOn);
+    if let Some(r) = chosen {
+        // SAFETY: the radio button is in the list, which outlives this call.
+        if let Some(row) = unsafe { r.radio.superview().and_then(|v| v.superview()) } {
+            row.scrollRectToVisible(row.bounds());
+        }
+    }
+}
+
 fn show_play(rows: &[VoiceRow], playing: Option<&(String, Instant)>) {
     for r in rows {
         let on = playing.is_some_and(|(v, _)| *v == r.name);
@@ -692,34 +855,431 @@ fn show_play(rows: &[VoiceRow], playing: Option<&(String, Instant)>) {
     }
 }
 
+fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
+    let pane = ui.pane();
+    pane.addArrangedSubview(&ui.rows(&[&*ui.switch(
+        "Open at Login",
+        "Replies are read aloud even when the menu bar icon is closed.",
+        |s| s.login_enabled,
+        |_| Action::ToggleLoginItem,
+    )]));
+
+    pane.addArrangedSubview(&ui.heading("Claude Code"));
+    let (title, note) = (ui.label(""), ui.note(""));
+    let connect = ui.button("Connect");
+    let send = ui.send.clone();
+    ui.on(&connect, move |_| send(Action::Connect));
+    let (check_note, check) = (ui.note(""), ui.button("Check Now"));
+    pane.addArrangedSubview(&ui.rows(&[
+        &*ui.row(&ui.titled(&title, &note), Some(&connect)),
+        &*ui.row(
+            &ui.titled(&ui.label("Health check"), &check_note),
+            Some(&check),
+        ),
+    ]));
+    ui.show(move |s| {
+        let (state, why, button) = panes::connection(s);
+        title.setStringValue(&NSString::from_str(state));
+        note.setStringValue(&NSString::from_str(why));
+        connect.setTitle(&NSString::from_str(button));
+    });
+    ui.follow(&check_note, &check, |s| Some(panes::health(s)));
+    let tick = symbol_image("checkmark", &NSString::from_str("Passed"));
+    ui.show(move |s| {
+        let good = s.health == Health::Good;
+        check.setImage(if good { tick.as_deref() } else { None });
+        check.setImagePosition(if good {
+            NSCellImagePosition::ImageLeading
+        } else {
+            NSCellImagePosition::NoImage
+        });
+    });
+
+    pane.addArrangedSubview(&ui.heading("Remove"));
+    let remove = ui.button("Uninstall\u{2026}");
+    let (send, mtm) = (ui.send.clone(), ui.mtm);
+    ui.on(&remove, move |_| {
+        if confirm_uninstall(mtm) {
+            send(Action::Uninstall);
+        }
+    });
+    pane.addArrangedSubview(&ui.rows(&[&*ui.row(
+        &ui.titled(
+            &ui.label("Disconnect and remove settings"),
+            &ui.note("Your other Claude Code settings are left alone."),
+        ),
+        Some(&remove),
+    )]));
+    pane
+}
+
+fn confirm_uninstall(mtm: MainThreadMarker) -> bool {
+    let mut text = "Claude Code stops reading replies aloud, the settings are removed, and the app quits. Saved transcripts and downloaded voices stay.".to_string();
+    if let Some(command) = installed().1 {
+        text +=
+            &format!("\n\nTo remove the program as well, run `{command}` in Terminal afterwards.");
+    }
+    let alert = NSAlert::new(mtm);
+    alert.setAlertStyle(NSAlertStyle::Warning);
+    alert.setMessageText(&NSString::from_str(&format!("Uninstall {TITLE}?")));
+    alert.setInformativeText(&NSString::from_str(&text));
+    let yes = alert.addButtonWithTitle(&NSString::from_str("Uninstall"));
+    yes.setHasDestructiveAction(true);
+    yes.setKeyEquivalent(&NSString::from_str("")); // Return must not remove anything
+    alert.addButtonWithTitle(&NSString::from_str("Cancel"));
+    alert.runModal() == NSAlertFirstButtonReturn
+}
+
+/// How this program was installed, and what removes it.
+fn installed() -> (&'static str, Option<&'static str>) {
+    let exe = std::env::current_exe().and_then(|p| p.canonicalize());
+    panes::installed_with(&install_kind(&exe.unwrap_or_default(), &cargo_home()))
+}
+
+fn reading_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
+    let pane = ui.pane();
+    let mode = ui.choices(
+        "Read aloud",
+        vec![
+            ("Final Answer", Action::SetReadMode(ReadMode::FinalAnswer)),
+            ("Everything", Action::SetReadMode(ReadMode::Everything)),
+            ("Short Summary", Action::SetReadMode(ReadMode::Summary)),
+        ],
+        |s| match s.read_mode {
+            ReadMode::FinalAnswer => 0,
+            ReadMode::Everything => 1,
+            ReadMode::Summary => 2,
+        },
+    );
+
+    let count = ui.label("");
+    let step = NSStepper::new(ui.mtm);
+    step.setTranslatesAutoresizingMaskIntoConstraints(false);
+    step.setAccessibilityLabel(Some(&NSString::from_str("Summary length")));
+    step.setMinValue(1.0);
+    step.setMaxValue(f64::from(MAX_SENTENCES));
+    step.setValueWraps(false);
+    let (send, me, shown) = (ui.send.clone(), step.clone(), count.clone());
+    ui.on(&step, move |_| {
+        let n = u8::try_from(me.integerValue()).unwrap_or(1).max(1);
+        shown.setStringValue(&NSString::from_str(&panes::sentences(n)));
+        send(Action::Set("summary_sentences", n.to_string()));
+    });
+    let length = ui.stack(NSUserInterfaceLayoutOrientation::Horizontal, 6.0);
+    length.addArrangedSubview(&count);
+    length.addArrangedSubview(&step);
+    ui.show(move |s| {
+        let on = s.read_mode == ReadMode::Summary;
+        // The terminal takes longer ones, which must not be cut down here.
+        step.setMaxValue(f64::from(s.summary_sentences.max(MAX_SENTENCES)));
+        step.setIntegerValue(NSInteger::from(s.summary_sentences));
+        step.setEnabled(on);
+        count.setStringValue(&NSString::from_str(&panes::sentences(s.summary_sentences)));
+        count.setTextColor(Some(&if on {
+            NSColor::labelColor()
+        } else {
+            NSColor::disabledControlTextColor()
+        }));
+    });
+    pane.addArrangedSubview(&ui.rows(&[
+        &*ui.row(&ui.label("Read aloud"), Some(&mode)),
+        &*ui.row(
+            &ui.titled(
+                &ui.label("Summary length"),
+                &ui.note("Used by Short Summary."),
+            ),
+            Some(&length),
+        ),
+        &*ui.switch(
+            "Say when code is skipped",
+            "A short \u{201C}code block skipped\u{201D} in place of the code.",
+            |s| s.code_notice,
+            |on| Action::Set("code_notice", on.to_string()),
+        ),
+    ]));
+
+    pane.addArrangedSubview(&ui.heading("Transcripts"));
+    let place = ui.note("");
+    let choose = ui.button("Choose\u{2026}");
+    let dir: Rc<RefCell<PathBuf>> = Rc::default();
+    let (send, mtm, from) = (ui.send.clone(), ui.mtm, dir.clone());
+    ui.on(&choose, move |_| {
+        let start = from.borrow().clone();
+        if let Some(chosen) = choose_folder(mtm, &start) {
+            send(Action::Set("archive_dir", chosen));
+        }
+    });
+    pane.addArrangedSubview(&ui.rows(&[
+        &*ui.switch(
+            "Save each conversation as a file",
+            "Transcripts can contain code and secrets. They stay on this Mac.",
+            |s| s.archive_enabled,
+            |_| Action::ToggleArchive,
+        ),
+        &*ui.row(&ui.titled(&ui.label("Folder"), &place), Some(&choose)),
+    ]));
+    let home = ui.home.clone();
+    ui.show(move |s| {
+        place.setStringValue(&NSString::from_str(&panes::folder(&s.archive_dir, &home)));
+        dir.replace(s.archive_dir.clone());
+    });
+    pane
+}
+
+fn choose_folder(mtm: MainThreadMarker, start: &std::path::Path) -> Option<String> {
+    let panel = NSOpenPanel::openPanel(mtm);
+    panel.setCanChooseFiles(false);
+    panel.setCanChooseDirectories(true);
+    panel.setCanCreateDirectories(true);
+    panel.setPrompt(Some(&NSString::from_str("Choose")));
+    // The folder itself may not have been made yet.
+    let near = start.ancestors().find(|p| p.is_dir());
+    if let Some(p) = near.and_then(|p| p.to_str()) {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(p));
+        panel.setDirectoryURL(Some(&url));
+    }
+    if panel.runModal() != NSModalResponseOK {
+        return None;
+    }
+    panel.URL()?.path().map(|p| p.to_string())
+}
+
+const KEYS_NOTE: &str = "These work in every app while the menu bar icon is showing.";
+const RECORDING_NOTE: &str =
+    "Press the new keys together. Delete turns the shortcut off, and Esc keeps the old one.";
+
+/// The three shortcuts: the title, the setting, and where the state has it.
+type ShortcutRow = (
+    &'static str,
+    &'static str,
+    fn(&Shortcuts) -> &Option<String>,
+);
+const SHORTCUTS: [ShortcutRow; 3] = [
+    ("Mute or unmute", "shortcut_mute", |s| &s.mute),
+    ("Stop reading", "shortcut_stop", |s| &s.stop),
+    ("Repeat last reply", "shortcut_repeat", |s| &s.repeat),
+];
+
+fn keys_title(keys: &Option<String>) -> Retained<NSString> {
+    NSString::from_str(&keys.as_deref().map_or("Off".to_string(), shortcuts::pretty))
+}
+
+/// `Ok` with the setting's new value, or why these keys can't be used.
+fn usable(keys: &str, setting: &str, now: &Shortcuts) -> Result<String, String> {
+    let keys = match shortcuts::parse(keys) {
+        Ok(Some(k)) => k,
+        Ok(None) => return Ok(shortcuts::OFF.to_string()),
+        Err(e) => return Err(format!("Not usable: {}.", e.why)),
+    };
+    match SHORTCUTS
+        .iter()
+        .find(|(_, other, get)| *other != setting && get(now).as_ref() == Some(&keys))
+    {
+        Some((title, ..)) => Err(format!(
+            "{} is already used for \u{201C}{title}\u{201D}.",
+            shortcuts::pretty(&keys)
+        )),
+        None => Ok(keys),
+    }
+}
+
+fn shortcuts_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
+    let pane = ui.pane();
+    let note = ui.note(KEYS_NOTE);
+    let now: Rc<RefCell<Shortcuts>> = Rc::default();
+    let rows = SHORTCUTS.map(|(title, setting, get)| {
+        let b = Recorder::new(ui.mtm);
+        b.setTranslatesAutoresizingMaskIntoConstraints(false);
+        b.setBezelStyle(NSBezelStyle::Push);
+        b.widthAnchor()
+            .constraintEqualToConstant(130.0)
+            .setActive(true);
+        record(ui, &b, setting, get, &note, &now);
+        let (me, name) = (b.clone(), title);
+        ui.show(move |s| {
+            let keys = get(&s.shortcuts);
+            if !me.ivars().on.get() {
+                me.setTitle(&keys_title(keys));
+            }
+            let spoken = keys.as_deref().unwrap_or("off");
+            me.setAccessibilityLabel(Some(&NSString::from_str(&format!("{name}: {spoken}"))));
+        });
+        ui.row(&ui.label(title), Some(&b))
+    });
+    ui.show(move |s| {
+        now.replace(s.shortcuts.clone());
+    });
+    pane.addArrangedSubview(&ui.rows(&[&*rows[0], &*rows[1], &*rows[2]]));
+    let reset = ui.button("Restore Defaults");
+    let send = ui.send.clone();
+    ui.on(&reset, move |_| send(Action::ResetShortcuts));
+    let last = ui.row(&note, Some(&reset));
+    last.widthAnchor()
+        .constraintEqualToConstant(INNER)
+        .setActive(true);
+    pane.addArrangedSubview(&last);
+    pane
+}
+
+/// Make `b` record new keys for `setting` when it is pressed.
+fn record(
+    ui: &Ui,
+    b: &Retained<Recorder>,
+    setting: &'static str,
+    get: fn(&Shortcuts) -> &Option<String>,
+    note: &Retained<NSTextField>,
+    now: &Rc<RefCell<Shortcuts>>,
+) {
+    let stop = {
+        let (recording, note) = (ui.recording.clone(), note.clone());
+        move |b: &Recorder| {
+            b.ivars().on.set(false);
+            note.setStringValue(&NSString::from_str(KEYS_NOTE));
+            recording(false);
+        }
+    };
+    let (send, note2, now, me) = (
+        ui.send.clone(),
+        note.clone(),
+        now.clone(),
+        Weak::from_retained(b),
+    );
+    let ended = stop.clone();
+    b.ivars().heard.replace(Some(Rc::new(move |press| {
+        let Some(b) = me.load() else { return };
+        let new = match press {
+            Press::Cancel => None,
+            Press::Clear => Some(shortcuts::OFF.to_string()),
+            Press::Keys(k) => match usable(&k, setting, &now.borrow()) {
+                Ok(v) => Some(v),
+                Err(why) => {
+                    // Keep listening: the next try may be the right one.
+                    note2.setStringValue(&NSString::from_str(&why));
+                    return;
+                }
+            },
+        };
+        ended(&b);
+        match new {
+            Some(v) => {
+                b.setTitle(&keys_title(
+                    &Some(v.clone()).filter(|v| v != shortcuts::OFF),
+                ));
+                send(Action::Set(setting, v));
+            }
+            None => b.setTitle(&keys_title(get(&now.borrow()))),
+        }
+    })));
+    let (recording, note, me) = (ui.recording.clone(), note.clone(), Weak::from_retained(b));
+    ui.on(b, move |_| {
+        let Some(b) = me.load() else { return };
+        if b.ivars().on.get() {
+            b.tell(Press::Cancel);
+            return;
+        }
+        // Another button that was recording stops when it loses the focus.
+        if let Some(w) = b.window() {
+            w.makeFirstResponder(None);
+            b.ivars().on.set(true);
+            w.makeFirstResponder(Some(&b));
+        }
+        b.setTitle(&NSString::from_str("Press keys\u{2026}"));
+        note.setStringValue(&NSString::from_str(RECORDING_NOTE));
+        recording(true);
+    });
+}
+
+fn updates_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
+    let pane = ui.pane();
+    let title = ui.heading(&format!("{TITLE} {}", env!("CARGO_PKG_VERSION")));
+    let (note, go) = (ui.note(""), ui.button("Check Now"));
+    ui.follow(&note, &go, |s| Some(panes::updates(s)));
+    let me = go.clone();
+    ui.show(move |s| {
+        // Return's button is the coloured one: only when there is something new.
+        me.setKeyEquivalent(&NSString::from_str(if s.update.is_some() {
+            "\r"
+        } else {
+            ""
+        }));
+    });
+    let words = ui.titled(&title, &note);
+    let left = ui.stack(NSUserInterfaceLayoutOrientation::Horizontal, 12.0);
+    if let Some(image) = symbol_image("waveform.circle.fill", &NSString::from_str(TITLE)) {
+        let icon = NSImageView::imageViewWithImage(&image, ui.mtm);
+        icon.setTranslatesAutoresizingMaskIntoConstraints(false);
+        icon.setSymbolConfiguration(Some(
+            &NSImageSymbolConfiguration::configurationWithPointSize_weight(34.0, 0.0),
+        ));
+        icon.setContentTintColor(Some(&NSColor::controlAccentColor()));
+        left.addArrangedSubview(&icon);
+    }
+    left.addArrangedSubview(&words);
+    pane.addArrangedSubview(&ui.rows(&[&*ui.row(&left, Some(&go))]));
+
+    let how = ui.label(installed().0);
+    how.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    pane.addArrangedSubview(&ui.rows(&[
+        &*ui.switch(
+            "Check for updates automatically",
+            "Asks only for the version number. Nothing about you is sent.",
+            |s| s.check_updates,
+            |on| Action::Set("check_updates", on.to_string()),
+        ),
+        &*ui.row(&ui.label("Installed with"), Some(&how)),
+    ]));
+    pane
+}
+
 /// The window. Closing it only hides it, so it reopens on the same pane.
 pub struct SettingsWindow {
-    window: Retained<NSWindow>,
+    window: Retained<Window>,
     panes: Retained<Panes>,
     ui: Rc<Ui>,
+    rows: Rc<RefCell<Vec<VoiceRow>>>,
 }
 
 impl SettingsWindow {
-    /// `None` off the main thread. `send` runs an action in the background.
-    pub fn new(send: Rc<dyn Fn(Action)>, s: &MenuState) -> Option<SettingsWindow> {
+    /// `None` off the main thread. `send` runs an action in the background;
+    /// `recording` hears when the global shortcuts must be let go of.
+    pub fn new(
+        send: Rc<dyn Fn(Action)>,
+        recording: Rc<dyn Fn(bool)>,
+        home: PathBuf,
+        s: &MenuState,
+    ) -> Option<SettingsWindow> {
         let mtm = MainThreadMarker::new()?;
         let ui = Rc::new(Ui {
             mtm,
             target: Target::new(mtm),
             send,
+            recording,
+            home,
             refresh: RefCell::default(),
         });
+        let rows = Rc::default();
         let panes = Panes::new(mtm);
         panes.setTabStyle(NSTabViewControllerTabStyle::Toolbar);
-        panes.add("Voice", "waveform", voice_pane(&ui));
+        panes.add("General", "gearshape", general_pane(&ui));
+        panes.add("Voice", "waveform", voice_pane(&ui, &rows));
+        panes.add("Reading", "text.alignleft", reading_pane(&ui));
+        panes.add("Shortcuts", "keyboard", shortcuts_pane(&ui));
+        panes.add("Updates", "arrow.down.circle", updates_pane(&ui));
 
-        let window = NSWindow::windowWithContentViewController(&panes);
+        // SAFETY: NSWindow's constructor, on our subclass, with the type it takes.
+        let window: Retained<Window> =
+            unsafe { msg_send![Window::class(), windowWithContentViewController: &*panes] };
         // No minimise or zoom button: Apple's advice for settings windows.
         window.setStyleMask(NSWindowStyleMask::Titled | NSWindowStyleMask::Closable);
         window.setToolbarStyle(NSWindowToolbarStyle::Preference);
         // SAFETY: we own the window, so closing must not release it.
         unsafe { window.setReleasedWhenClosed(false) };
-        let this = SettingsWindow { window, panes, ui };
+        let this = SettingsWindow {
+            window,
+            panes,
+            ui,
+            rows,
+        };
         this.update(s);
         this.panes.fit(false);
         this.window.center();
@@ -737,6 +1297,10 @@ impl SettingsWindow {
     /// Bring the window in front of other apps, which a menu-bar app must ask for.
     pub fn open(&self, s: &MenuState) {
         self.update(s);
+        if !self.window.isVisible() {
+            self.window.layoutIfNeeded();
+            show_chosen(&self.rows.borrow());
+        }
         let app = NSApplication::sharedApplication(self.ui.mtm);
         #[allow(deprecated)] // `activate` leaves a menu-bar app's windows behind.
         app.activateIgnoringOtherApps(true);

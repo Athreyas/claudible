@@ -7,7 +7,7 @@ use crate::login_item;
 use crate::models::{self, ModelInstaller};
 use crate::notify::Notifier;
 use crate::paths::Paths;
-use crate::{doctor, mute, speech, ClaudibleError, Result};
+use crate::{doctor, hooks, mute, speech, ClaudibleError, Result};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,7 +32,17 @@ pub enum Action {
     /// Play a sample of this voice without choosing it.
     PlayVoice(String),
     ToggleLoginItem,
+    /// Change one setting, as `claudible config set` does.
+    Set(&'static str, String),
+    ResetShortcuts,
+    /// Add or repair the hooks in Claude Code's settings.
+    Connect,
     RunDoctor,
+    /// Like `RunDoctor`, with the result in the settings window.
+    CheckHealth,
+    CheckUpdates,
+    /// Remove the hooks, the login item and the settings, and quit.
+    Uninstall,
     Settings,
     About,
     Quit,
@@ -49,6 +59,8 @@ pub enum Outcome {
     ConfigChanged,
     ArchiveToggled(bool),
     LoginItem(bool),
+    Connected,
+    Checked,
     DownloadFinished,
     /// The download failed; the failure was already notified.
     DownloadFailed,
@@ -139,7 +151,8 @@ pub struct ActionCtx<'a> {
     pub notifier: &'a dyn Notifier,
 }
 
-const TITLE: &str = "Claudible";
+/// The app's name, as people read it.
+pub const TITLE: &str = "Claudible";
 
 /// Serializes every load-modify-save of the config within this process.
 static CONFIG_LOCK: Mutex<()> = Mutex::new(());
@@ -177,6 +190,38 @@ pub enum JobStatus {
     Idle,
     Running,
     Failed(String),
+}
+
+/// What the settings window's health check found.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub enum Health {
+    #[default]
+    Unknown,
+    Checking,
+    Good,
+    /// The first problem and how to fix it, and how many there are.
+    Bad(String, usize),
+}
+
+/// The last check for a newer version.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum UpdateCheck {
+    #[default]
+    Never,
+    Checking,
+    Done,
+    Failed,
+}
+
+static HEALTH: Mutex<Health> = Mutex::new(Health::Unknown);
+static UPDATE_CHECK: Mutex<UpdateCheck> = Mutex::new(UpdateCheck::Never);
+
+pub fn health() -> Health {
+    get(&HEALTH)
+}
+
+pub fn update_check() -> UpdateCheck {
+    get(&UPDATE_CHECK)
 }
 
 static ESPEAK_JOB: Mutex<JobStatus> = Mutex::new(JobStatus::Idle);
@@ -365,6 +410,45 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
                 }
             }
         }
+        Action::Set(key, value) => update_config(paths, |c| c.set(key, &value, &paths.home)),
+        Action::ResetShortcuts => update_config(paths, |c| {
+            let new = Config::default();
+            c.shortcut_stop = new.shortcut_stop;
+            c.shortcut_repeat = new.shortcut_repeat;
+            c.shortcut_mute = new.shortcut_mute;
+            Ok(())
+        }),
+        Action::Connect => {
+            hooks::install(&paths.claude_settings, &ctx.bin)?;
+            put(&HEALTH, Health::Unknown);
+            Ok(Outcome::Connected)
+        }
+        Action::CheckHealth => {
+            put(&HEALTH, Health::Checking);
+            let checks = doctor::doctor(paths);
+            let mut failing = checks.iter().filter(|c| !c.ok);
+            let found = match failing.next() {
+                None => Health::Good,
+                Some(first) => Health::Bad(
+                    match &first.fix {
+                        Some(fix) => format!("{}: {fix}", first.name),
+                        None => first.name.clone(),
+                    },
+                    1 + failing.count(),
+                ),
+            };
+            put(&HEALTH, found);
+            Ok(Outcome::Checked)
+        }
+        Action::CheckUpdates => {
+            // The window shows the answer, so there is nothing to announce.
+            check_for_update(paths, None);
+            Ok(Outcome::Checked)
+        }
+        Action::Uninstall => ctx
+            .spawner
+            .run_wait(&ctx.bin, &["uninstall"], &paths.log_file)
+            .map(|_| Outcome::Quit),
         Action::RunDoctor => {
             ctx.notifier.notify(TITLE, &doctor_summary(paths));
             Ok(Outcome::Notified)
@@ -372,6 +456,42 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
         Action::Settings => Ok(Outcome::ShowSettings),
         Action::About => Ok(Outcome::ShowAbout),
         Action::Quit => Ok(Outcome::Quit),
+    }
+}
+
+/// Ask crates.io for a newer version, and tell `notifier` about one that is new
+/// to this process. Returns false if crates.io could not be asked.
+pub fn check_for_update(paths: &Paths, notifier: Option<&dyn Notifier>) -> bool {
+    let Ok(current) = semver::Version::parse(env!("CARGO_PKG_VERSION")) else {
+        return true;
+    };
+    put(&UPDATE_CHECK, UpdateCheck::Checking);
+    match crate::upgrade::fetch_versions() {
+        Ok((max, stable)) => {
+            let newer = crate::upgrade::newer_version(&current, max.as_deref(), stable.as_deref())
+                .map(|v| v.to_string());
+            if set_update_available(newer.clone()) {
+                if let Some(v) = newer {
+                    log(paths, &format!("update available: {v}"));
+                    if let Some(n) = notifier {
+                        n.notify(
+                            TITLE,
+                            &format!("Claudible {v} is available. Open the menu to update."),
+                        );
+                    }
+                }
+            }
+            put(&UPDATE_CHECK, UpdateCheck::Done);
+            true
+        }
+        Err(e) => {
+            log(
+                paths,
+                &format!("update check failed: {}: {}", e.what, e.why),
+            );
+            put(&UPDATE_CHECK, UpdateCheck::Failed);
+            false
+        }
     }
 }
 

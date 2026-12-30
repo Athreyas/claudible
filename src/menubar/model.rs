@@ -1,10 +1,11 @@
 //! Pure menu model: what the menu looks like for a given state. No UI types.
-use super::actions::{Action, DownloadStatus, JobStatus};
+use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
 use super::voices::{kokoro_label, kokoro_split, VoiceCache, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
 use crate::paths::Paths;
 use crate::shortcuts::Shortcuts;
 use crate::{login_item, models, mute};
+use std::path::PathBuf;
 
 /// Everything the menu depends on. Compared to avoid needless updates.
 #[derive(Clone, PartialEq, Debug)]
@@ -35,6 +36,14 @@ pub struct MenuState {
     /// A newer version found by the update check.
     pub update: Option<String>,
     pub upgrade_job: JobStatus,
+    // The rest is shown only in the settings window.
+    pub summary_sentences: u8,
+    pub archive_dir: PathBuf,
+    pub check_updates: bool,
+    pub update_check: UpdateCheck,
+    /// Claude Code runs our hooks.
+    pub connected: bool,
+    pub health: Health,
 }
 
 impl Default for MenuState {
@@ -60,6 +69,12 @@ impl Default for MenuState {
             espeak_job: JobStatus::Idle,
             update: None,
             upgrade_job: JobStatus::Idle,
+            summary_sentences: 3,
+            archive_dir: PathBuf::new(),
+            check_updates: true,
+            update_check: UpdateCheck::Never,
+            connected: true,
+            health: Health::Unknown,
         }
     }
 }
@@ -100,6 +115,12 @@ impl MenuState {
             espeak_job: super::actions::espeak_job(),
             update: super::actions::update_available(),
             upgrade_job: super::actions::upgrade_job(),
+            summary_sentences: cfg.summary_sentences,
+            archive_dir: cfg.archive_dir.clone(),
+            check_updates: cfg.check_updates,
+            update_check: super::actions::update_check(),
+            connected: crate::doctor::connected(&paths.claude_settings),
+            health: super::actions::health(),
         }
     }
 
