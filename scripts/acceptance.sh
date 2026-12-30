@@ -8,7 +8,7 @@
 # `cargo build --release --locked`, which downloads ONNX Runtime at build time.
 #
 # Criteria that need a human (listening to audio, clicking the menu bar, the
-# real Kokoro download) are NOT covered here; see README "Status".
+# real Kokoro download) are NOT covered here; see "What has been tested" in docs/guide.md.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
