@@ -15,7 +15,7 @@ use crate::models::RealInstaller;
 use crate::notify::{Notifier, OsascriptNotifier};
 use crate::paths::Paths;
 use crate::shortcuts::{pretty, Shortcuts};
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use actions::{Action, ActionCtx, RealSpawner};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
@@ -134,7 +134,7 @@ impl Row {
 
 fn about_metadata() -> AboutMetadata {
     AboutMetadata {
-        name: Some("Claudible".to_string()),
+        name: Some("Sezit".to_string()),
         version: Some(env!("CARGO_PKG_VERSION").to_string()),
         copyright: Some("Copyright \u{a9} 2026 Athreyas Yelishetti".to_string()),
         credits: Some("Reads Claude Code\u{2019}s replies aloud.".to_string()),
@@ -337,7 +337,7 @@ impl Hotkeys {
         }
         if !failed.is_empty() && !quiet {
             OsascriptNotifier.notify(
-                "Claudible",
+                "Sezit",
                 &format!(
                     "Shortcut {} is in use by another app. Change it in Settings, under Shortcuts.",
                     failed.join(", ")
@@ -352,7 +352,7 @@ const UPDATE_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 /// After a failed check, for example with no network yet at login.
 const UPDATE_RETRY: Duration = Duration::from_secs(15 * 60);
 
-/// Ask crates.io for a newer claudible now and then (only while
+/// Ask crates.io for a newer sezit now and then (only while
 /// `check_updates` is on), and show it in the menu. Failures only log.
 fn spawn_update_checker(paths: Paths) {
     std::thread::spawn(move || {
@@ -371,7 +371,7 @@ fn spawn_update_checker(paths: Paths) {
     });
 }
 
-fn fatal(e: &ClaudibleError) -> ! {
+fn fatal(e: &SezitError) -> ! {
     eprintln!("Error: {}\n  Why: {}\n  Fix: {}", e.what, e.why, e.fix);
     std::process::exit(1);
 }
@@ -399,10 +399,10 @@ fn build_tray(model: &MenuModel, menu: Menu) -> Result<TrayIcon> {
         }
     }
     tray.build().map_err(|e| {
-        ClaudibleError::new(
+        SezitError::new(
             "Can't create the menu-bar icon",
             e.to_string(),
-            "Run claudible from a logged-in desktop session",
+            "Run sezit from a logged-in desktop session",
         )
     })
 }

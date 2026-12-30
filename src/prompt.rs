@@ -20,7 +20,7 @@ pub trait Prompter {
 
     /// The opening title.
     fn banner(&self) {
-        self.info("Welcome to claudible: it makes Claude Code speak its replies.");
+        self.info("Welcome to sezit: it makes Claude Code speak its replies.");
     }
     /// Start of a numbered section.
     fn step(&self, _n: usize, _total: usize, _title: &str) {}
@@ -116,7 +116,7 @@ impl Prompter for TtyPrompter {
         println!();
         println!(
             "  {}  {}",
-            style("\u{1F50A} claudible").color256(208).bold(),
+            style("\u{1F50A} sezit").color256(208).bold(),
             style(concat!("v", env!("CARGO_PKG_VERSION"))).dim()
         );
         println!("  {}", style("Give Claude Code a voice.").italic());

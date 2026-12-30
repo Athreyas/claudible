@@ -1,7 +1,7 @@
 //! ONNX Runtime session wrapper. The ~0.8 s session creation happens lazily on
 //! the first `synth` call.
 use super::Synth;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use ort::session::builder::AutoDevicePolicy;
 use ort::session::Session;
 use ort::value::Tensor;
@@ -13,11 +13,11 @@ pub struct OrtSynth {
     session: Mutex<Option<Session>>,
 }
 
-fn ort_err(what: &str, e: impl std::fmt::Display) -> ClaudibleError {
-    ClaudibleError::new(
+fn ort_err(what: &str, e: impl std::fmt::Display) -> SezitError {
+    SezitError::new(
         what,
         e.to_string(),
-        "Re-run `claudible kokoro install`, or set `engine = \"say\"` in the config",
+        "Re-run `sezit kokoro install`, or set `engine = \"say\"` in the config",
     )
 }
 
@@ -31,7 +31,7 @@ impl OrtSynth {
 
     fn open(&self) -> Result<Session> {
         let env = ort::environment::init()
-            .with_name("claudible")
+            .with_name("sezit")
             .build()
             .map_err(|e| ort_err("Can't start ONNX Runtime", e))?;
         Session::builder(&env)

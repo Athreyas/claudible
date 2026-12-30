@@ -1,9 +1,9 @@
 //! Text -> IPA phonemes by running the system `espeak-ng` as a separate
 //! process. (espeak-ng is GPL; running it as a program, never linking it,
-//! keeps claudible MIT OR Apache-2.0.)
+//! keeps sezit MIT OR Apache-2.0.)
 use super::proc::wait_deadline;
 use crate::paths::Paths;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use regex::Regex;
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -89,7 +89,7 @@ pub fn check_stdin_write(result: std::io::Result<()>, child_succeeded: bool) -> 
     match result {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe && child_succeeded => Ok(()),
-        Err(e) => Err(ClaudibleError::new(
+        Err(e) => Err(SezitError::new(
             "Can't send text to espeak-ng",
             e.to_string(),
             "Re-run; if it keeps happening reinstall it with `brew reinstall espeak-ng`",
@@ -191,7 +191,7 @@ impl EspeakCli {
     /// stderr are drained concurrently, under a deadline.
     fn run_raw(&self, fragment: &str) -> Result<String> {
         let fail = |why: String| {
-            ClaudibleError::new(
+            SezitError::new(
                 "Can't run espeak-ng",
                 why,
                 "Install it with `brew install espeak-ng`",
@@ -232,7 +232,7 @@ impl EspeakCli {
         let status =
             match wait_deadline(&mut child, self.timeout) {
                 Ok(Some(st)) => st,
-                Ok(None) => return Err(ClaudibleError::new(
+                Ok(None) => return Err(SezitError::new(
                     "espeak-ng did not answer",
                     format!("it timed out after {:?}", self.timeout),
                     "Try again; if it keeps hanging reinstall it with `brew reinstall espeak-ng`",

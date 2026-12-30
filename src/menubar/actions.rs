@@ -7,7 +7,7 @@ use crate::login_item;
 use crate::models::{self, ModelInstaller};
 use crate::notify::Notifier;
 use crate::paths::Paths;
-use crate::{doctor, hooks, mute, speech, ClaudibleError, Result};
+use crate::{doctor, hooks, mute, speech, Result, SezitError};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,7 +32,7 @@ pub enum Action {
     /// Play a sample of this voice without choosing it.
     PlayVoice(String),
     ToggleLoginItem,
-    /// Change one setting, as `claudible config set` does.
+    /// Change one setting, as `sezit config set` does.
     Set(&'static str, String),
     ResetShortcuts,
     /// Add or repair the hooks in Claude Code's settings.
@@ -54,7 +54,7 @@ pub enum Outcome {
     /// Mute flag now has this value.
     Muted(bool),
     Stopped,
-    /// A child `claudible` process was started.
+    /// A child `sezit` process was started.
     Spawned,
     ConfigChanged,
     ArchiveToggled(bool),
@@ -93,10 +93,10 @@ impl Spawner for RealSpawner {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| {
-                ClaudibleError::new(
-                    format!("Can't start `claudible {}`", args.join(" ")),
+                SezitError::new(
+                    format!("Can't start `sezit {}`", args.join(" ")),
                     format!("{}: {e}", bin.display()),
-                    "Re-run `claudible setup` so the app knows where claudible is installed",
+                    "Re-run `sezit setup` so the app knows where sezit is installed",
                 )
             })?;
         // Reap it off-thread; the child speaks on its own.
@@ -116,9 +116,9 @@ impl Spawner for RealSpawner {
             (Ok(o), Ok(e)) => cmd.stdout(o).stderr(e),
             _ => cmd.stdout(Stdio::null()).stderr(Stdio::null()),
         };
-        let what = format!("`claudible {}` failed", args.join(" "));
+        let what = format!("`sezit {}` failed", args.join(" "));
         let status = cmd.status().map_err(|e| {
-            ClaudibleError::new(
+            SezitError::new(
                 what.clone(),
                 e.to_string(),
                 "Run it in a terminal to see why",
@@ -127,13 +127,10 @@ impl Spawner for RealSpawner {
         if status.success() {
             Ok(())
         } else {
-            Err(ClaudibleError::new(
+            Err(SezitError::new(
                 what,
                 format!("it exited with {status}; details are in {}", log.display()),
-                format!(
-                    "Run `claudible {}` in a terminal to see why",
-                    args.join(" ")
-                ),
+                format!("Run `sezit {}` in a terminal to see why", args.join(" ")),
             ))
         }
     }
@@ -147,7 +144,7 @@ pub struct ActionCtx<'a> {
 }
 
 /// The app's name, as people read it.
-pub const TITLE: &str = "Claudible";
+pub const TITLE: &str = "Sezit";
 
 /// Serializes every load-modify-save of the config within this process.
 static CONFIG_LOCK: Mutex<()> = Mutex::new(());
@@ -296,7 +293,7 @@ impl Drop for DownloadGuard {
     }
 }
 
-fn describe(e: &ClaudibleError) -> String {
+fn describe(e: &SezitError) -> String {
     format!("{}: {}. {}", e.what, e.why, e.fix)
 }
 
@@ -388,7 +385,7 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
         }
         Action::Upgrade => {
             put(&UPGRADE_JOB, JobStatus::Running);
-            // `claudible upgrade` restarts this app on the new version when it
+            // `sezit upgrade` restarts this app on the new version when it
             // succeeds. If it returns, there was nothing newer or it failed.
             match ctx
                 .spawner
@@ -471,7 +468,7 @@ pub fn check_for_update(paths: &Paths, notifier: Option<&dyn Notifier>) -> bool 
                     if let Some(n) = notifier {
                         n.notify(
                             TITLE,
-                            &format!("Claudible {v} is available. Open the menu to update."),
+                            &format!("Sezit {v} is available. Open the menu to update."),
                         );
                     }
                 }
@@ -502,7 +499,7 @@ pub fn run(action: Action, paths: &Paths, ctx: &ActionCtx) -> Option<Outcome> {
     }
 }
 
-fn report_error(paths: &Paths, notifier: &dyn Notifier, what_ran: &str, e: &ClaudibleError) {
+fn report_error(paths: &Paths, notifier: &dyn Notifier, what_ran: &str, e: &SezitError) {
     let text = describe(e);
     log(paths, &format!("menu action {what_ran} failed: {text}"));
     notifier.notify(TITLE, &text);
@@ -601,9 +598,9 @@ fn doctor_summary(paths: &Paths) -> String {
     };
     let n = failing.len();
     format!(
-        "{n} problem{} \u{2014} run `claudible doctor` in a terminal. First: {}. Fix: {}",
+        "{n} problem{} \u{2014} run `sezit doctor` in a terminal. First: {}. Fix: {}",
         if n == 1 { "" } else { "s" },
         first.name,
-        first.fix.as_deref().unwrap_or("see `claudible doctor`")
+        first.fix.as_deref().unwrap_or("see `sezit doctor`")
     )
 }

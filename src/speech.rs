@@ -6,7 +6,7 @@ use crate::log::log;
 use crate::mute::is_muted;
 use crate::paths::Paths;
 use crate::transcript;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::PathBuf;
@@ -102,7 +102,7 @@ pub fn stop(paths: &Paths) -> Result<()> {
     match std::fs::remove_file(&file) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(ClaudibleError::new(
+        Err(e) => Err(SezitError::new(
             "Can't clear the speaker record",
             format!("{}: {e}", file.display()),
             "Check that the state directory is writable",
@@ -169,7 +169,7 @@ fn reply_text(cfg: &Config, jsonl: &str, last: Option<String>) -> Option<String>
 /// /dev/zero must neither hang the hook nor exhaust memory.
 fn read_transcript(path: &std::path::Path) -> Result<String> {
     let fail =
-        |why: String| ClaudibleError::new("Can't read the transcript", why, "Nothing was spoken");
+        |why: String| SezitError::new("Can't read the transcript", why, "Nothing was spoken");
     let meta = std::fs::metadata(path).map_err(|e| fail(format!("{}: {e}", path.display())))?;
     if !meta.is_file() {
         return Err(fail(format!("{} is not a regular file", path.display())));
@@ -223,7 +223,7 @@ fn hook_inner(
     engine: &dyn Engine,
 ) -> Result<()> {
     let fail =
-        |what: &str, why: String| ClaudibleError::new(what.to_string(), why, "Nothing was spoken");
+        |what: &str, why: String| SezitError::new(what.to_string(), why, "Nothing was spoken");
     let mut raw = String::new();
     stdin
         .read_to_string(&mut raw)

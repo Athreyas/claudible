@@ -11,7 +11,7 @@ use crate::config::{Config, EngineKind};
 use crate::log::log;
 use crate::models::{self, ModelFiles};
 use crate::paths::Paths;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use phonemize::{EspeakCli, Phonemizer};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -156,23 +156,23 @@ impl KokoroEngine {
 }
 
 /// A caught panic as the error the fallback path logs.
-fn panic_error(what: &str, payload: Box<dyn std::any::Any + Send>) -> ClaudibleError {
+fn panic_error(what: &str, payload: Box<dyn std::any::Any + Send>) -> SezitError {
     let why = payload
         .downcast_ref::<&str>()
         .map(|s| s.to_string())
         .or_else(|| payload.downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "unknown panic".into());
-    ClaudibleError::new(
+    SezitError::new(
         what,
         format!("internal error: {why}"),
-        "Report this; claudible falls back to the `say` voice meanwhile",
+        "Report this; sezit falls back to the `say` voice meanwhile",
     )
 }
 
 impl KokoroEngine {
     /// Render and play `chunks`. Returns the first failure as (chunk index,
     /// error); `done` counts chunks fully played.
-    fn pipeline(&self, chunks: &[String], done: &AtomicUsize) -> Option<(usize, ClaudibleError)> {
+    fn pipeline(&self, chunks: &[String], done: &AtomicUsize) -> Option<(usize, SezitError)> {
         std::thread::scope(|scope| {
             let (tx, rx) = sync_channel::<(usize, Result<Option<Vec<f32>>>)>(2);
             let renderer = Renderer {
@@ -262,7 +262,7 @@ pub fn select_engine_with(
         log(
             paths,
             &format!(
-                "kokoro selected but the model is not installed in {}; using say (run `claudible kokoro install`)",
+                "kokoro selected but the model is not installed in {}; using say (run `sezit kokoro install`)",
                 paths.models_dir.display()
             ),
         );

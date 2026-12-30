@@ -1,15 +1,15 @@
-//! `claudible upgrade`: find a newer release on crates.io, install it the
+//! `sezit upgrade`: find a newer release on crates.io, install it the
 //! same way this copy was installed, and restart the menu-bar app so the new
 //! version is the one running. The menu-bar app also uses the version check on
 //! its own, unless `check_updates` is off.
 use crate::paths::Paths;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use semver::Version;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const CRATE_URL: &str = "https://crates.io/api/v1/crates/claudible";
+const CRATE_URL: &str = "https://crates.io/api/v1/crates/sezit";
 
 /// How this binary was installed, judged from its path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +32,7 @@ pub fn install_kind(exe: &Path, cargo_home: &Path) -> InstallKind {
     InstallKind::Other
 }
 
-/// `CARGO_HOME`, else `~/.cargo` (the real home: cargo ignores CLAUDIBLE_HOME).
+/// `CARGO_HOME`, else `~/.cargo` (the real home: cargo ignores SEZIT_HOME).
 pub fn cargo_home() -> PathBuf {
     let home = std::env::var_os("CARGO_HOME")
         .filter(|v| !v.is_empty())
@@ -68,14 +68,14 @@ pub fn parse_versions(json: &str) -> Option<(Option<String>, Option<String>)> {
     Some((s("max_version"), s("max_stable_version")))
 }
 
-fn net_err(e: impl std::fmt::Display) -> ClaudibleError {
+fn net_err(e: impl std::fmt::Display) -> SezitError {
     let why = e.to_string();
     let fix = if crate::models::is_cert_error(&why) {
-        "Your network presented a certificate this Mac does not trust (common on work networks). Upgrade with cargo directly, which uses the macOS keychain: cargo install claudible --version <new version> --locked (see https://crates.io/crates/claudible)"
+        "Your network presented a certificate this Mac does not trust (common on work networks). Upgrade with cargo directly, which uses the macOS keychain: cargo install sezit --version <new version> --locked (see https://crates.io/crates/sezit)"
     } else {
         "Check your network connection (HTTPS_PROXY is honoured) and try again"
     };
-    ClaudibleError::new("Can't check crates.io for a newer claudible", why, fix)
+    SezitError::new("Can't check crates.io for a newer sezit", why, fix)
 }
 
 /// Ask crates.io for the latest versions.
@@ -90,9 +90,9 @@ pub fn fetch_versions() -> Result<(Option<String>, Option<String>)> {
         .set(
             "User-Agent",
             concat!(
-                "claudible/",
+                "sezit/",
                 env!("CARGO_PKG_VERSION"),
-                " (+https://github.com/Athreyas/claudible)"
+                " (+https://github.com/Athreyas/sezit)"
             ),
         )
         .call()
@@ -106,7 +106,7 @@ pub fn fetch_versions() -> Result<(Option<String>, Option<String>)> {
 pub fn cargo_args(version: &Version) -> Vec<String> {
     vec![
         "install".into(),
-        "claudible".into(),
+        "sezit".into(),
         "--version".into(),
         version.to_string(),
         "--locked".into(),
@@ -129,7 +129,7 @@ pub fn cargo_install(cargo_home: &Path, version: &Version) -> Result<()> {
         .args(cargo_args(version))
         .status()
         .map_err(|e| {
-            ClaudibleError::new(
+            SezitError::new(
                 "Can't run cargo",
                 format!("{}: {e}", cargo.display()),
                 "Install Rust from https://rustup.rs, or run the cargo command shown above yourself",
@@ -138,16 +138,16 @@ pub fn cargo_install(cargo_home: &Path, version: &Version) -> Result<()> {
     if status.success() {
         Ok(())
     } else {
-        Err(ClaudibleError::new(
-            format!("cargo could not install claudible {version}"),
+        Err(SezitError::new(
+            format!("cargo could not install sezit {version}"),
             format!("cargo exited with {status}"),
-            "Read cargo's message above. An old Rust is the usual cause: run `rustup update`, then `claudible upgrade` again",
+            "Read cargo's message above. An old Rust is the usual cause: run `rustup update`, then `sezit upgrade` again",
         ))
     }
 }
 
 /// Process ids of the running menu-bar app: the one the lock file names, else
-/// (an app older than 0.1.0) whatever runs as `claudible menubar`.
+/// (an app older than 0.1.0) whatever runs as `sezit menubar`.
 fn menubar_pids(paths: &Paths) -> Vec<u32> {
     if let Some(pid) = crate::menubar::lock::holder(paths) {
         return vec![pid];
@@ -162,16 +162,18 @@ fn menubar_pids(paths: &Paths) -> Vec<u32> {
         sysinfo::ProcessRefreshKind::nothing().with_cmd(sysinfo::UpdateKind::Always),
     );
     let me = std::process::id();
+    // The folder is named after the program, also for Claudible's.
+    let name = paths.state_dir.file_name().unwrap_or_default();
     sys.processes()
         .iter()
-        .filter(|(pid, p)| pid.as_u32() != me && is_menubar_command(p.cmd()))
+        .filter(|(pid, p)| pid.as_u32() != me && is_menubar_command(p.cmd(), name))
         .map(|(pid, _)| pid.as_u32())
         .collect()
 }
 
-fn is_menubar_command(cmd: &[std::ffi::OsString]) -> bool {
+fn is_menubar_command(cmd: &[std::ffi::OsString], name: &std::ffi::OsStr) -> bool {
     cmd.first()
-        .is_some_and(|a| Path::new(a).file_name().is_some_and(|n| n == "claudible"))
+        .is_some_and(|a| Path::new(a).file_name().is_some_and(|n| n == name))
         && cmd.get(1).is_some_and(|a| a == "menubar")
 }
 
@@ -210,9 +212,15 @@ pub fn restart_menubar(paths: &Paths, bin: &Path) -> Restart {
     if !crate::menubar::lock::is_held(paths) {
         return Restart::NotRunning;
     }
-    if !stop_menubar(paths) {
-        return Restart::Failed;
+    if stop_menubar(paths) && start_menubar(paths, bin) {
+        Restart::Restarted
+    } else {
+        Restart::Failed
     }
+}
+
+/// Start the menu-bar app in the background. False if it did not come up.
+pub fn start_menubar(paths: &Paths, bin: &Path) -> bool {
     let mut cmd = Command::new(bin);
     cmd.arg("menubar")
         .stdin(Stdio::null())
@@ -220,16 +228,16 @@ pub fn restart_menubar(paths: &Paths, bin: &Path) -> Restart {
         .stderr(Stdio::null());
     own_session(&mut cmd);
     if cmd.spawn().is_err() {
-        return Restart::Failed;
+        return false;
     }
     let deadline = Instant::now() + Duration::from_secs(10);
     while !crate::menubar::lock::is_held(paths) {
         if Instant::now() >= deadline {
-            return Restart::Failed;
+            return false;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Restart::Restarted
+    true
 }
 
 /// Give the child its own session: closing this terminal does not end it, and
@@ -287,7 +295,8 @@ mod tests {
 
     #[test]
     fn parses_crates_io_reply() {
-        let json = r#"{"crate":{"name":"claudible","max_version":"0.1.0-rc.2","max_stable_version":null}}"#;
+        let json =
+            r#"{"crate":{"name":"sezit","max_version":"0.1.0-rc.2","max_stable_version":null}}"#;
         assert_eq!(
             parse_versions(json),
             Some((Some("0.1.0-rc.2".into()), None))
@@ -300,35 +309,34 @@ mod tests {
     fn detects_install_kind() {
         let home = Path::new("/Users/a/.cargo");
         assert_eq!(
-            install_kind(Path::new("/Users/a/.cargo/bin/claudible"), home),
+            install_kind(Path::new("/Users/a/.cargo/bin/sezit"), home),
             InstallKind::Cargo(home.to_path_buf())
         );
         assert_eq!(
             install_kind(
-                Path::new("/opt/homebrew/Cellar/claudible/0.1.0/bin/claudible"),
+                Path::new("/opt/homebrew/Cellar/sezit/0.1.0/bin/sezit"),
                 home
             ),
             InstallKind::Homebrew
         );
         assert_eq!(
-            install_kind(
-                Path::new("/Users/a/src/claudible/target/release/claudible"),
-                home
-            ),
+            install_kind(Path::new("/Users/a/src/sezit/target/release/sezit"), home),
             InstallKind::Other
         );
     }
 
     #[test]
     fn recognises_the_menubar_command() {
-        let cmd = |a: &[&str]| a.iter().map(Into::into).collect::<Vec<_>>();
-        assert!(is_menubar_command(&cmd(&[
-            "/Users/a/.cargo/bin/claudible",
-            "menubar"
-        ])));
-        assert!(!is_menubar_command(&cmd(&["claudible", "speak"])));
-        assert!(!is_menubar_command(&cmd(&["vim", "menubar"])));
-        assert!(!is_menubar_command(&[]));
+        let is = |a: &[&str], name: &str| {
+            let cmd: Vec<_> = a.iter().map(Into::into).collect();
+            is_menubar_command(&cmd, name.as_ref())
+        };
+        assert!(is(&["/Users/a/.cargo/bin/sezit", "menubar"], "sezit"));
+        assert!(is(&["/x/claudible", "menubar"], "claudible"));
+        assert!(!is(&["/x/claudible", "menubar"], "sezit"));
+        assert!(!is(&["sezit", "speak"], "sezit"));
+        assert!(!is(&["vim", "menubar"], "sezit"));
+        assert!(!is(&[], "sezit"));
     }
 
     #[test]
@@ -345,18 +353,14 @@ mod tests {
     #[test]
     fn certificate_errors_point_to_cargo() {
         let e = net_err("Connection Failed: tls connection init failed: invalid peer certificate: UnknownIssuer");
-        assert!(
-            e.fix.contains("cargo install claudible --version"),
-            "{}",
-            e.fix
-        );
+        assert!(e.fix.contains("cargo install sezit --version"), "{}", e.fix);
     }
 
     #[test]
     fn cargo_command_pins_version_and_lockfile() {
         assert_eq!(
             cargo_args(&v("0.1.0-rc.2")).join(" "),
-            "install claudible --version 0.1.0-rc.2 --locked"
+            "install sezit --version 0.1.0-rc.2 --locked"
         );
     }
 }

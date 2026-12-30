@@ -267,9 +267,9 @@ fn update_item(s: &MenuState) -> Option<Item> {
     let row = |label: &str| entry(label, Action::Upgrade);
     Some(
         match &s.upgrade_job {
-            JobStatus::Running => row(&format!("Updating to Claudible {v}\u{2026}")).enabled(false),
+            JobStatus::Running => row(&format!("Updating to Sezit {v}\u{2026}")).enabled(false),
             JobStatus::Failed(_) => row("Update Failed \u{2013} Try Again"),
-            JobStatus::Idle => row(&format!("Update to Claudible {v}")),
+            JobStatus::Idle => row(&format!("Update to Sezit {v}")),
         }
         .into(),
     )
@@ -417,7 +417,7 @@ fn tooltip(s: &MenuState) -> String {
         },
     };
     let state = if s.muted { "muted" } else { "reading replies" };
-    format!("Claudible: {state} ({voice})")
+    format!("Sezit: {state} ({voice})")
 }
 
 /// The menu, following Apple's guidelines for menus and menu bar extras:
@@ -452,8 +452,8 @@ pub fn build(s: &MenuState) -> MenuModel {
             .shortcut(&Some("cmd+,".to_string()))
             .into(),
         entry("Check for Problems", Action::RunDoctor).into(),
-        entry("About Claudible", Action::About).into(),
-        entry("Quit Claudible", Action::Quit)
+        entry("About Sezit", Action::About).into(),
+        entry("Quit Sezit", Action::Quit)
             .shortcut(&Some("cmd+q".to_string()))
             .into(),
     ]);

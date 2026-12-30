@@ -6,7 +6,7 @@ body:
     id: problem
     attributes:
       label: The problem
-      description: What are you trying to do that claudible does not handle well today?
+      description: What are you trying to do that sezit does not handle well today?
     validations:
       required: true
   - type: textarea
@@ -23,4 +23,4 @@ body:
   - type: markdown
     attributes:
       value: |
-        claudible is a one-person project with a deliberately small scope (Apple Silicon macOS, no telemetry, no network beyond the opt-in model download). Requests that fit that scope are easiest to take on.
+        sezit is a one-person project with a deliberately small scope (Apple Silicon macOS, no telemetry, no network beyond the opt-in model download). Requests that fit that scope are easiest to take on.

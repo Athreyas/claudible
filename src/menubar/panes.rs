@@ -135,8 +135,8 @@ pub fn folder(dir: &Path, home: &Path) -> String {
 /// How the program was installed, and the command that removes it.
 pub fn installed_with(kind: &InstallKind) -> (&'static str, Option<&'static str>) {
     match kind {
-        InstallKind::Cargo(_) => ("cargo install", Some("cargo uninstall claudible")),
-        InstallKind::Homebrew => ("Homebrew", Some("brew uninstall claudible")),
+        InstallKind::Cargo(_) => ("cargo install", Some("cargo uninstall sezit")),
+        InstallKind::Homebrew => ("Homebrew", Some("brew uninstall sezit")),
         InstallKind::Other => ("Copied or built by hand", None),
     }
 }
@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn health_names_the_first_problem() {
         let mut s = MenuState {
-            health: Health::Bad("Stop hook installed: Run `claudible setup`".into(), 3),
+            health: Health::Bad("Stop hook installed: Run `sezit setup`".into(), 3),
             ..MenuState::default()
         };
         assert!(health(&s).text.starts_with("3 problems"));
