@@ -282,6 +282,7 @@ dependencies = [
  "global-hotkey",
  "hound",
  "libc",
+ "objc2",
  "ort",
  "regex",
  "semver",

@@ -131,8 +131,6 @@ pub enum Item {
     Separator,
     /// Title of the group below it; can't be chosen.
     Header(String),
-    /// Opens the standard macOS About window.
-    About(String),
     Submenu {
         label: String,
         items: Vec<Item>,
@@ -430,7 +428,7 @@ pub fn build(s: &MenuState) -> MenuModel {
         check("Open at Login", s.login_enabled, Action::ToggleLoginItem),
         Item::Separator,
         entry("Check for Problems", Action::RunDoctor).into(),
-        Item::About("About Claudible".to_string()),
+        entry("About Claudible", Action::About).into(),
         entry("Quit Claudible", Action::Quit)
             .shortcut(&Some("cmd+q".to_string()))
             .into(),

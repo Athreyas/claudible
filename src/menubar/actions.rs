@@ -31,6 +31,7 @@ pub enum Action {
     TestVoice,
     ToggleLoginItem,
     RunDoctor,
+    About,
     Quit,
 }
 
@@ -50,6 +51,8 @@ pub enum Outcome {
     DownloadFailed,
     /// A notification with the result was shown.
     Notified,
+    /// For the menu-bar loop to do: it owns the main thread.
+    ShowAbout,
     Quit,
 }
 
@@ -356,6 +359,7 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             ctx.notifier.notify(TITLE, &doctor_summary(paths));
             Ok(Outcome::Notified)
         }
+        Action::About => Ok(Outcome::ShowAbout),
         Action::Quit => Ok(Outcome::Quit),
     }
 }

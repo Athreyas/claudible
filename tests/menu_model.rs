@@ -161,7 +161,7 @@ fn labels_follow_apples_menu_style() {
         for i in items {
             match i {
                 Item::Entry(e) => out.push(e.label.clone()),
-                Item::Header(l) | Item::About(l) => out.push(l.clone()),
+                Item::Header(l) => out.push(l.clone()),
                 Item::Submenu { label, items } => {
                     out.push(label.clone());
                     walk(items, out);

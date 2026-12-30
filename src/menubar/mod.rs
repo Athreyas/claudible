@@ -61,7 +61,7 @@ enum Row {
     Plain(MenuItem),
     Check(CheckMenuItem),
     Submenu(Submenu, Vec<Row>),
-    /// Never changes: separators, headers, About.
+    /// Never changes: separators and headers.
     Fixed(PredefinedMenuItem),
 }
 
@@ -70,7 +70,6 @@ impl Row {
         match item {
             Item::Separator => Row::Fixed(PredefinedMenuItem::separator()),
             Item::Header(label) => Row::Fixed(PredefinedMenuItem::section_header(label)),
-            Item::About(label) => Row::Fixed(PredefinedMenuItem::about(Some(label), Some(about()))),
             Item::Entry(e) => {
                 // Shown beside the label; the global hotkey does the real work.
                 let accel = e
@@ -127,7 +126,7 @@ impl Row {
     }
 }
 
-fn about() -> AboutMetadata {
+fn about_metadata() -> AboutMetadata {
     AboutMetadata {
         name: Some("Claudible".to_string()),
         version: Some(env!("CARGO_PKG_VERSION").to_string()),
@@ -142,6 +141,34 @@ fn about() -> AboutMetadata {
         ..AboutMetadata::default()
     }
 }
+
+/// Holds the standard About item, which is what opens the standard window. It
+/// lives outside the visible menu because on its own it opens the window
+/// behind other apps: a menu-bar app is never the active one.
+fn about_menu() -> Menu {
+    let menu = Menu::new();
+    let _ = menu.append(&PredefinedMenuItem::about(None, Some(about_metadata())));
+    menu
+}
+
+/// Open the About window in front of everything. Main thread only.
+#[cfg(target_os = "macos")]
+fn show_about(menu: &Menu) {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use tray_icon::menu::ContextMenu;
+    let ns_menu = menu.ns_menu().cast::<AnyObject>();
+    // SAFETY: called from the event loop on the main thread; `ns_menu` is the
+    // live NSMenu owned by `menu`, whose first item is the About item.
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let _: () = msg_send![app, activateIgnoringOtherApps: true];
+        let _: () = msg_send![ns_menu, performActionForItemAtIndex: 0isize];
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show_about(_menu: &Menu) {}
 
 /// The menu as last shown, with what a click on each item does.
 struct LiveMenu {
@@ -429,6 +456,7 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
     let mut tray: Option<TrayIcon> = None;
     let mut hotkeys: Option<Hotkeys> = None;
     let mut live: Option<LiveMenu> = None;
+    let mut about: Option<Menu> = None;
     let mut current = initial;
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
@@ -472,6 +500,7 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
             }
             Event::UserEvent(Ev::Menu(e)) => match live.as_ref().and_then(|l| l.ids.get(&e.id)) {
                 Some(Action::Quit) => *flow = ControlFlow::Exit,
+                Some(Action::About) => show_about(about.get_or_insert_with(about_menu)),
                 Some(a) => dispatch(a.clone(), &paths, &bin, &proxy, &cache),
                 None => {}
             },
