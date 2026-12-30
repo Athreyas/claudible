@@ -23,7 +23,10 @@ pub enum Action {
     SetSpeed(Speed),
     /// Download the Kokoro voices, then switch to them.
     DownloadKokoro,
+    /// Install espeak-ng, or repair the one that is there.
     InstallEspeak,
+    /// Open Homebrew's page: it installs espeak-ng.
+    GetHomebrew,
     Upgrade,
     SetReadMode(ReadMode),
     ToggleCodeNotice,
@@ -366,6 +369,10 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             }
             Ok(out)
         }
+        Action::GetHomebrew => ctx
+            .spawner
+            .spawn(&crate::tools::system("/usr/bin/open"), &["https://brew.sh"])
+            .map(|()| Outcome::Spawned),
         Action::InstallEspeak => {
             put(&ESPEAK_JOB, JobStatus::Running);
             ctx.notifier.notify(
@@ -604,7 +611,7 @@ fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
                 if crate::deps::espeak_installed() {
                     "The natural voices are ready and in use. Change them under Voice in the menu."
                 } else {
-                    "The natural voices are ready, but need espeak-ng. Install it under Voice in the menu."
+                    "The natural voices are ready, but need espeak-ng. Add it under Voice in the menu."
                 },
             );
             Outcome::DownloadFinished

@@ -6,18 +6,92 @@ use crate::paths::Paths;
 use crate::{Result, SezitError};
 use regex::Regex;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{mpsc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub trait Phonemizer: Send + Sync {
     fn phonemize(&self, text: &str) -> Result<String>;
 }
 
-/// The `espeak-ng` that the Mac app carries, else the one from Homebrew.
+/// The state of espeak-ng on this Mac.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Espeak {
+    /// This copy answers.
+    Ready(PathBuf),
+    /// There is one, but it doesn't work: why.
+    Broken(PathBuf, String),
+    Missing,
+}
+
+/// The first espeak-ng that works: the one that the Mac app carries, else the
+/// one in any of the usual places.
+pub fn espeak() -> Espeak {
+    let mut copies = crate::tools::everywhere("espeak-ng");
+    if let Some(ours) = crate::bundle::helper("espeak-ng") {
+        copies.insert(0, ours);
+    }
+    first_working(copies)
+}
+
+/// `espeak` among `copies`, best first.
+pub fn first_working(copies: Vec<PathBuf>) -> Espeak {
+    let mut broken = None;
+    for bin in copies {
+        match answers(&bin) {
+            Ok(()) => return Espeak::Ready(bin),
+            Err(why) => broken = broken.or(Some(Espeak::Broken(bin, why))),
+        }
+    }
+    broken.unwrap_or(Espeak::Missing)
+}
+
+/// The espeak-ng to use, if one works.
 pub fn find_espeak() -> Option<PathBuf> {
-    crate::bundle::helper("espeak-ng").or_else(|| crate::tools::homebrew("espeak-ng"))
+    match espeak() {
+        Espeak::Ready(bin) => Some(bin),
+        _ => None,
+    }
+}
+
+type Known = (
+    PathBuf,
+    (u64, i64, i64),
+    Instant,
+    std::result::Result<(), String>,
+);
+static KNOWN: Mutex<Vec<Known>> = Mutex::new(Vec::new());
+
+/// Ask every copy again, as after installing one.
+pub fn ask_again() {
+    KNOWN.lock().unwrap_or_else(|p| p.into_inner()).clear();
+}
+
+/// Whether `bin` turns a word into sounds. One that can't find its data says
+/// nothing at all, and the reply would be silent. Asked every second by the
+/// menu, so an answer is kept until the file changes, and a failure for a while.
+fn answers(bin: &Path) -> std::result::Result<(), String> {
+    const RETRY: Duration = Duration::from_secs(60);
+    let changed = std::fs::metadata(bin).map_or((0, 0, 0), |m| {
+        use std::os::unix::fs::MetadataExt;
+        (m.ino(), m.ctime(), m.ctime_nsec())
+    });
+    let mut known = KNOWN.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((.., r)) = known
+        .iter()
+        .find(|(p, t, at, r)| p == bin && *t == changed && (r.is_ok() || at.elapsed() < RETRY))
+    {
+        return r.clone();
+    }
+    let r = match EspeakCli::new(bin.to_path_buf()).run_raw(SENTINEL) {
+        Ok(ipa) if ipa.is_empty() => Err("it gives no sounds for a word".to_string()),
+        Ok(_) => Ok(()),
+        Err(e) => Err(e.why),
+    };
+    known.retain(|(p, ..)| p != bin);
+    known.push((bin.to_path_buf(), changed, Instant::now(), r.clone()));
+    r
 }
 
 /// Punctuation espeak would drop; we keep it, as Kokoro's vocabulary has it.
@@ -194,12 +268,15 @@ impl EspeakCli {
             SezitError::new(
                 "Can't run espeak-ng",
                 why,
-                "Install it with `brew install espeak-ng`",
+                "Run `sezit doctor` to repair it",
             )
         };
         let mut cmd = Command::new(&self.bin);
         if let Some(data) = crate::bundle::helper_data(&self.bin) {
             cmd.env("ESPEAK_DATA_PATH", data);
+        } else if std::env::var_os("ESPEAK_DATA_PATH").is_some_and(|d| !Path::new(&d).is_dir()) {
+            // Left over from another install, it would hide this one's data.
+            cmd.env_remove("ESPEAK_DATA_PATH");
         }
         let mut child = cmd
             .args(["-q", "-b", "1", "-v", "en-us", "--ipa"])
