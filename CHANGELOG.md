@@ -27,7 +27,7 @@ First full release: `cargo install claudible`, with no version to type.
 - Words joined by a slash, such as "read/write" and "CI/CD", are read instead of skipped.
 - Two sessions finishing at the same moment no longer talk over each other.
 - `claudible setup` run again keeps your answers as the defaults, "no" turns a feature off, a hand-started menu-bar app is replaced, and hooks that point to a copy of claudible that has moved are repaired. It checks `settings.json` before any download.
-- If the chosen system voice has been removed from the Mac, the default voice reads instead of silence. `claudible config set voice` refuses a name macOS doesn't list, and `claudible doctor` reports one, along with an unreadable settings file and hooks to a missing program.
+- `claudible doctor` reports a chosen system voice that is no longer on the Mac, an unreadable settings file, and hooks to a missing program. `claudible config set voice` refuses a name macOS doesn't list.
 - `claudible kokoro install` finds and replaces a damaged model file, and two downloads can no longer run at once.
 - `claudible uninstall` quits the menu-bar app and leaves no files of its own behind, apart from the settings backup, saved transcripts and (without `--purge`) the Kokoro voice.
 - `claudible upgrade` exits with an error when it can't upgrade (a Homebrew or downloaded copy).
