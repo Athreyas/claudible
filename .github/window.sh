@@ -45,6 +45,12 @@ if [ "$1" = real ]; then
   ask() { (cd "$W" && claude -p "Say hello" </dev/null) >"$T/said" 2>&1; }
   live() { (cd "$W" && python3 "$G/live.py" "$T/go" "$T/live.out") & w 20 test -f "$T/go.ready"; }
   A=/Applications/Sezit.app; X=$A/Contents/MacOS/sezit
+  if [ "$2" = folder ]; then
+  packaging/app.sh --install 2>&1 | tail -2; sleep 4; press Connect 0 2; ask; by "a reply"
+  press "Uninstall…" 0 1.5; press Uninstall 0 4; echo "export CLAUDE_CONFIG_DIR=$HOME/claude-of-my-own" | tee -a ~/.zshrc >> ~/.bash_profile; echo "shell $SHELL, account $(dscl . -read ~ UserShell)"; for z in /bin/zsh /bin/bash; do time $z -l -i -c "printf '%s' \"[\$CLAUDE_CONFIG_DIR]\"" </dev/null; echo; done; mkdir -p ~/claude-of-my-own; cp ~/.claude.json ~/claude-of-my-own/
+  sudo launchctl asuser $(id -u) sudo -u "$USER" env -i HOME="$HOME" open "$A"; w 10 sees "Welcome to"; full own-folder; press Connect 0 2; t "connects the folder my shell names" grep -q "$X speak" ~/claude-of-my-own/settings.json
+  export CLAUDE_CONFIG_DIR=$HOME/claude-of-my-own; ask; by "a folder of my own: a reply"; "$X" doctor
+  cat ~/.local/state/sezit/sezit.log; exit 0; fi
   time cargo install claudible --version 0.1.0-rc.4 --locked >/dev/null 2>&1; ~/.cargo/bin/claudible setup </dev/null 2>&1 | tail -4; (~/.cargo/bin/claudible menubar >/dev/null 2>&1 &); sleep 2
   ask; cat "$T/said"; by "the old Claudible reads a reply"
   live; touch "$T/go"; by "and in an open session"
@@ -61,9 +67,7 @@ if [ "$1" = real ]; then
   python3 -c 'import json,os,sys; p=os.path.expanduser("~/.claude/settings.json"); d=json.load(open(p)); del d["disableAllHooks"]; json.dump(d,open(p,"w"))'
   M="/Library/Application Support/ClaudeCode"; sudo mkdir -p "$M"; echo '{"allowManagedHooksOnly":true}' | sudo tee "$M/managed-settings.json"; ask; w 4 say_ && no "an organization's rule is silent" || ok "an organization's rule is silent"; sleep 1; t "says who" sees "Your organization"; full organization; "$X" doctor | grep "✗" -A1; sudo rm "$M/managed-settings.json"
   ask; by "and reads again after that"
-  touch "$T/go.quit"; press "Uninstall…" 0 1.5; press Uninstall 0 4; echo "export CLAUDE_CONFIG_DIR=$HOME/claude-of-my-own" >> ~/.zshrc; mkdir -p ~/claude-of-my-own; cp ~/.claude.json ~/claude-of-my-own/
-  sudo launchctl asuser $(id -u) sudo -u "$USER" env -i HOME="$HOME" open "$A"; w 10 sees "Welcome to"; full own-folder; press Connect 0 2; t "connects the folder my shell names" grep -q "$X speak" ~/claude-of-my-own/settings.json
-  export CLAUDE_CONFIG_DIR=$HOME/claude-of-my-own; ask; by "a folder of my own: a reply"; "$X" doctor
+  touch "$T/go.quit"
   cat ~/.local/state/sezit/sezit.log; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
 fi
 if [ "$1" = ship ]; then
