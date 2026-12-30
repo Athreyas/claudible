@@ -186,6 +186,9 @@ fn last_reply_line(paths: &Paths) -> String {
     match heard::last(paths).map(|h| h.outcome) {
         None => "No reply from Claude Code yet: ask it something, and restart sessions that were open before setup".to_string(),
         Some(Outcome::Read) => "The last reply from Claude Code was read aloud".to_string(),
+        Some(Outcome::StoodIn) => {
+            "The last reply from Claude Code was read aloud in the Mac's own voice, not the natural one".to_string()
+        }
         Some(Outcome::Muted) => "The last reply from Claude Code came while muted".to_string(),
         Some(Outcome::Nothing) => {
             "The last reply from Claude Code had nothing to read aloud".to_string()

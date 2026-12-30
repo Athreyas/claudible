@@ -447,6 +447,9 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
                 None => Health::Good,
                 Some(first) => Health::Bad(
                     match &first.fix {
+                        _ if first.repair == Some(Repair::Espeak) => {
+                            "The natural voices need espeak-ng, which is missing or doesn't work. Fix has Homebrew install it.".into()
+                        }
                         _ if first.repair.is_some() => format!(
                             "{}. {}",
                             first.name,
