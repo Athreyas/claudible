@@ -65,18 +65,18 @@ pub fn ask_again() {
 
 /// Whether `bin` turns a word into sounds. One that can't find its data says
 /// nothing at all, and the reply would be silent. Asked every second by the
-/// menu, so an answer is kept until the file changes, and a failure for a while.
+/// menu, so an answer is kept for a while, or until the file changes.
 fn answers(bin: &Path) -> std::result::Result<(), String> {
+    const TRUST: Duration = Duration::from_secs(10 * 60);
     const RETRY: Duration = Duration::from_secs(60);
     let changed = std::fs::metadata(bin).map_or((0, 0, 0), |m| {
         use std::os::unix::fs::MetadataExt;
         (m.ino(), m.ctime(), m.ctime_nsec())
     });
     let mut known = KNOWN.lock().unwrap_or_else(|p| p.into_inner());
-    if let Some((.., r)) = known
-        .iter()
-        .find(|(p, t, at, r)| p == bin && *t == changed && (r.is_ok() || at.elapsed() < RETRY))
-    {
+    if let Some((.., r)) = known.iter().find(|(p, t, at, r)| {
+        p == bin && *t == changed && at.elapsed() < if r.is_ok() { TRUST } else { RETRY }
+    }) {
         return r.clone();
     }
     let r = match EspeakCli::new(bin.to_path_buf()).run_raw(SENTINEL) {
