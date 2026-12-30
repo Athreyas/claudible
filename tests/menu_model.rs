@@ -418,6 +418,6 @@ fn an_app_that_cannot_upgrade_itself_points_to_settings() {
     s.update = Some("9.9.9".into());
     let action = |s: &MenuState, label: &str| build(s).entry(label).unwrap().action.clone();
     assert_eq!(action(&s, "Update to Claudible 9.9.9"), Action::Upgrade);
-    s.upgrade_by_hand = claudible::upgrade::InstallKind::App.by_hand();
+    s.renewal = claudible::upgrade::Renewal::Download;
     assert_eq!(action(&s, "Claudible 9.9.9 Is Available"), Action::Settings);
 }

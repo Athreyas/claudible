@@ -1,18 +1,32 @@
 #!/bin/bash
-# Builds the Mac app for trying out.
+# Builds the Mac app.
 #
 #   packaging/app.sh             build it, in a new folder under target
 #   packaging/app.sh --install   also put it in Applications and open it
+#   packaging/app.sh --dmg       also make the disk image people download
 #
-# No certificate is used, nothing is uploaded and nothing is deleted. An app
-# built on the same Mac opens like any other; a copy sent to another Mac is
-# stopped by Gatekeeper until its owner allows it in System Settings.
+# Without the settings below no certificate is used. Such an app opens like any
+# other on the Mac that built it; a copy sent to another Mac is stopped by
+# Gatekeeper until its owner allows it in System Settings.
+#
+#   APP_ID          the identifier, needed with a certificate
+#   SIGN_IDENTITY   "Developer ID Application: ..." in the keychain
+#   ESPEAK_NG       the `ship` folder made by packaging/espeak-ng.sh, to put
+#                   espeak-ng in the app
+#
+# Nothing is uploaded and nothing is deleted.
 set -euo pipefail
 
 # The app's name and identifier live here and nowhere else in packaging.
-# The identifier is a local one: the real one is chosen with the name.
 NAME="Claudible"
-ID="local.test.claudible"
+LOCAL_ID="local.test.claudible"
+
+id="${APP_ID:-$LOCAL_ID}"
+identity="${SIGN_IDENTITY:--}"
+if [ "$identity" != "-" ] && [ "$id" = "$LOCAL_ID" ]; then
+	echo "Set APP_ID: a signed app needs its real identifier." >&2
+	exit 1
+fi
 
 cd "$(dirname "$0")/.."
 target="${CARGO_TARGET_DIR:-target}"
@@ -21,23 +35,33 @@ version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 cargo build --release --locked --bin claudible
 cargo build --release --locked --example iconset
 
+mkdir -p "$target"
 out="$(mktemp -d "$target/app.XXXXXX")"
 app="$out/$NAME.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+res="$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$res/licenses"
 # Keeps the program's name: Claude Code's hooks are recognised by it.
 cp "$target/release/claudible" "$app/Contents/MacOS/claudible"
 "$target/release/examples/iconset" "$out/icon.iconset"
-iconutil -c icns "$out/icon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
-cp LICENSE-MIT LICENSE-APACHE "$app/Contents/Resources/"
+iconutil -c icns "$out/icon.iconset" -o "$res/AppIcon.icns"
+cp LICENSE-MIT LICENSE-APACHE "$res/licenses/"
+cp packaging/onnxruntime-LICENSE "$res/licenses/"
+python3 packaging/notices.py >"$res/licenses/LIBRARIES"
+if [ -n "${ESPEAK_NG:-}" ]; then
+	mkdir "$app/Contents/Helpers" "$res/licenses/espeak-ng"
+	cp "$ESPEAK_NG/espeak-ng" "$app/Contents/Helpers/espeak-ng"
+	cp -R "$ESPEAK_NG/espeak-ng-data" "$res/espeak-ng-data"
+	cp "$ESPEAK_NG/COPYING" "$ESPEAK_NG/SOURCE" "$res/licenses/espeak-ng/"
+fi
 
-cat > "$app/Contents/Info.plist" <<PLIST
+cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key><string>$NAME</string>
 	<key>CFBundleDisplayName</key><string>$NAME</string>
-	<key>CFBundleIdentifier</key><string>$ID</string>
+	<key>CFBundleIdentifier</key><string>$id</string>
 	<key>CFBundleExecutable</key><string>claudible</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
@@ -53,17 +77,36 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint -s "$app/Contents/Info.plist"
 
-# Ad hoc: seals the files so that macOS will run them, and names nobody.
-codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+# Inside out: the helper first, then the app that contains it. "-" is ad hoc:
+# it seals the files so that macOS will run them, and names nobody.
+sign() {
+	if [ "$identity" = "-" ]; then
+		codesign --force --sign - "$1"
+	else
+		codesign --force --options runtime --timestamp --sign "$identity" "$1"
+	fi
+}
+if [ -n "${ESPEAK_NG:-}" ]; then sign "$app/Contents/Helpers/espeak-ng"; fi
+sign "$app"
+codesign --verify --strict --deep "$app"
 echo "Built $app"
 
-if [ "${1:-}" = "--install" ]; then
+case "${1:-}" in
+--dmg)
+	mkdir "$out/dmg"
+	ditto "$app" "$out/dmg/$NAME.app"
+	ln -s /Applications "$out/dmg/Applications"
+	dmg="$out/$NAME-$version.dmg"
+	hdiutil create -quiet -volname "$NAME" -srcfolder "$out/dmg" -format UDZO "$dmg"
+	if [ "$identity" != "-" ]; then codesign --timestamp --sign "$identity" "$dmg"; fi
+	echo "Made $dmg"
+	;;
+--install)
 	dest="/Applications/$NAME.app"
 	if [ -e "$dest" ]; then
 		# Only an earlier test build is replaced, and it goes to the Trash.
 		old="$(defaults read "$dest/Contents/Info" CFBundleIdentifier 2>/dev/null || true)"
-		if [ "$old" != "$ID" ]; then
+		if [ "$old" != "$LOCAL_ID" ]; then
 			echo "$dest is not a test build, so it was left alone. Move it away first." >&2
 			exit 1
 		fi
@@ -72,4 +115,5 @@ if [ "${1:-}" = "--install" ]; then
 	ditto "$app" "$dest"
 	open "$dest"
 	echo "Opened $dest"
-fi
+	;;
+esac

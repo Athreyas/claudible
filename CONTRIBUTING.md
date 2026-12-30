@@ -17,7 +17,14 @@ The first build downloads a prebuilt ONNX Runtime (via the `ort` crate), so it n
 
 ## The Mac app
 
-`packaging/app.sh` puts the program in a Mac app under `target`, and `packaging/app.sh --install` also copies it to Applications and opens it. It uses no certificate. Its settings are the same files the command line uses.
+`packaging/app.sh --install` builds the program as a Mac app, copies it to Applications and opens it. It uses no certificate, and its settings are the same files the command line uses. To put espeak-ng in the app as well (needs `cmake`):
+
+```sh
+packaging/espeak-ng.sh target/espeak-ng
+ESPEAK_NG=target/espeak-ng/ship packaging/app.sh --install
+```
+
+`--dmg` makes the disk image people download. The top of `packaging/app.sh` says what it needs to sign the app.
 
 ## Ignored tests
 

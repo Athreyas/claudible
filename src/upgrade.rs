@@ -37,17 +37,30 @@ pub fn install_kind(exe: &Path, cargo_home: &Path) -> InstallKind {
     InstallKind::Other
 }
 
+/// How a copy gets a new version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Renewal {
+    /// It upgrades itself.
+    Itself,
+    /// From the download page.
+    Download,
+    /// What the person has to do.
+    ByHand(&'static str),
+}
+
 impl InstallKind {
-    /// How the person gets a new version, for a copy that can't upgrade itself.
-    pub fn by_hand(&self) -> Option<&'static str> {
+    pub fn renewal(&self) -> Renewal {
         match self {
-            InstallKind::Cargo(_) => None,
-            InstallKind::Homebrew => Some("Run `brew upgrade claudible` in Terminal."),
-            InstallKind::App => Some("Download it and replace this copy."),
-            InstallKind::Other => Some("Install it the way this copy was installed."),
+            InstallKind::Cargo(_) => Renewal::Itself,
+            InstallKind::App => Renewal::Download,
+            InstallKind::Homebrew => Renewal::ByHand("Run `brew upgrade claudible` in Terminal."),
+            InstallKind::Other => Renewal::ByHand("Install it the way this copy was installed."),
         }
     }
 }
+
+/// Where the app is downloaded from.
+pub const DOWNLOADS: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
 
 /// How the running program was installed.
 pub fn this_install() -> InstallKind {

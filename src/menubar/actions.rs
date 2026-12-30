@@ -41,6 +41,8 @@ pub enum Action {
     /// Like `RunDoctor`, with the result in the settings window.
     CheckHealth,
     CheckUpdates,
+    /// Open the download page in the browser.
+    OpenDownloads,
     /// Remove the hooks, the login item and the settings, and quit.
     Uninstall,
     Settings,
@@ -444,6 +446,13 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             check_for_update(paths, None);
             Ok(Outcome::Checked)
         }
+        Action::OpenDownloads => ctx
+            .spawner
+            .spawn(
+                &crate::tools::system("/usr/bin/open"),
+                &[crate::upgrade::DOWNLOADS],
+            )
+            .map(|_| Outcome::Spawned),
         Action::Uninstall => ctx
             .spawner
             .run_wait(&ctx.bin, &["uninstall"], &paths.log_file)
