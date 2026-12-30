@@ -270,16 +270,15 @@ fn dispatch(action: Action, paths: &Paths, bin: &Path, proxy: &Proxy, cache: &Ca
 }
 
 /// Poll the files the CLI changes (config, mute flag, last reply, login
-/// item) and forward the state only when it differs.
-fn spawn_poller(paths: Paths, cache: Cache, proxy: Proxy, mut last: MenuState) {
+/// item) and forward the state. The loop drops one that changes nothing. It
+/// can't be dropped here: a mute from the menu that a terminal takes back
+/// between two looks would look like no change, and the menu would keep it.
+fn spawn_poller(paths: Paths, cache: Cache, proxy: Proxy) {
     std::thread::spawn(move || loop {
         std::thread::sleep(POLL);
         let now = load_state(&paths, &cache);
-        if now != last {
-            last = now.clone();
-            if proxy.send_event(Ev::State(Box::new(now), false)).is_err() {
-                return;
-            }
+        if proxy.send_event(Ev::State(Box::new(now), false)).is_err() {
+            return;
         }
     });
 }
@@ -453,7 +452,7 @@ pub fn run(paths: &Paths, bin: &Path, start: Start) -> Result<()> {
             }
         }));
     }
-    spawn_poller(paths.clone(), cache.clone(), proxy.clone(), initial.clone());
+    spawn_poller(paths.clone(), cache.clone(), proxy.clone());
     if !selftest {
         spawn_update_checker(paths.clone());
     }

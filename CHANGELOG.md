@@ -43,6 +43,7 @@ First full release: `cargo install sezit`, with no version to type. 0.1.0 was ne
 - `sezit setup` puts right a settings file that an older version or an edit by hand left unreadable, or that names a voice that isn't there. It used to stop with an error. The other settings stay, and the old file is kept beside it.
 - An update check for a package that isn't published yet is no longer logged as a failure every 15 minutes.
 - The open menu no longer closes by itself when something changes, such as the download percentage.
+- The menu no longer goes on showing "Unmute" after a mute that a terminal took back within a second.
 - `sezit upgrade` restarts the menu-bar app. The release candidates said so, but left the old version running.
 - Turning off Open at Login in the menu no longer quits the app and leaves the setting on.
 - Short Summary no longer reads code aloud, and counts sentences after leaving code, commands and tables out.
