@@ -16,13 +16,15 @@ key() { osascript -e "tell application \"System Events\" to $1"; sleep ${2:-1}; 
 pic() { local r; r=$(se 'get {position, size} of window 1' | awk -F', ' '{print $1-30","$2-30","$3+60","$4+60}'); screencapture -x -R"$r" "$T/$1.png"; sips -s format jpeg -s formatOptions 85 "$T/$1.png" --out "$T/$1.jpg" >/dev/null; echo "PIC $1 $(base64 -i "$T/$1.jpg" | tr -d '\n')"; }
 C() { "$B" config get "$1"; }
 cat > "$T/f.js" <<'J'
-function run([name, act, nth]) { const p = Application('System Events').processes.byName('claudible'); let left = Number(nth || 0), out = 'not found';
-  const get = (e, k) => { try { return e[k](); } catch (x) { return null; } };
-  const walk = (e) => { for (const c of (get(e, 'uiElements') || [])) { const r = get(c, 'role');
-      if (act === 'text' ? r === 'AXStaticText' && String(get(c, 'value')).includes(name) : ['AXButton','AXRadioButton','AXCheckBox','AXSwitch','AXIncrementor'].includes(r) && [get(c,'description'), get(c,'title'), get(c,'name')].some(n => n && (n === name || (name.endsWith('*') && n.startsWith(name.slice(0,-1)))))) {
-        if (left-- === 0) { out = r + ' ' + get(c, 'value') + ' ' + get(c, 'title') + ' enabled=' + get(c, 'enabled'); if (act === 'press') c.actions.byName('AXPress').perform(); return true; } }
-      if (walk(c)) return true; } return false; };
-  for (const w of p.windows()) if (walk(w)) break; return out; }
+// By position: elements asked for by name all turn into the first of that name.
+function run([name, act]) { const p = Application('System Events').processes.byName('claudible'); let out = 'not found';
+  const ok = (n) => n && (n === name || (name.endsWith('*') && n.startsWith(name.slice(0, -1))));
+  const walk = (e) => { const u = e.uiElements, r = u.role(), t = u.title(), d = u.description(), v = u.value();
+    for (let i = 0; i < r.length; i++) {
+      if (act === 'text' ? r[i] === 'AXStaticText' && String(v[i]).includes(name) : ['AXButton','AXRadioButton','AXCheckBox','AXSwitch'].includes(r[i]) && (ok(d[i]) || ok(t[i]))) {
+        out = [r[i], v[i], t[i], d[i]].join(' '); if (act === 'press') u[i].actions.byName('AXPress').perform(); return true; }
+      if (/AXGroup|AXScrollArea|AXToolbar|AXRadioGroup|AXSheet/.test(r[i]) && walk(u[i])) return true; } return false; };
+  for (let i = 0; i < p.windows.length; i++) if (walk(p.windows[i])) break; return out; }
 J
 press() { osascript -l JavaScript "$T/f.js" "$1" press "$2" 2>&1; sleep ${3:-1.2}; }
 sees() { osascript -l JavaScript "$T/f.js" "$1" text | grep -q AXStaticText; }
@@ -39,7 +41,7 @@ if [ "$1" = voice ]; then
   osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 1
   pane Voice; pic voice-dark
   press Download 0 4; pic downloading; t "progress shown" sees "Downloading"
-  w 200 "$B" kokoro status; sleep 3; pic helper; t "asks for espeak-ng" sees "espeak-ng"
+  S=$(date +%s); w 200 "$B" kokoro status; echo "download took $(( $(date +%s)-S ))s"; sleep 3; pic helper; t "asks for espeak-ng" sees "espeak-ng"
   press Install 0 1; for _ in $(seq 60); do sees espeak-ng || break; sleep 2; done; sleep 2; pic natural
   n1=$(C kokoro_voice); press Michael; eq "natural voice chosen" "$(C kokoro_voice)" am_michael; echo "was $n1, engine $(C engine)"
   press "Play a sample of Emma*" 0 1; pic natural-playing; t "natural sample plays" w 15 pgrep -x afplay
@@ -51,7 +53,6 @@ else
   press "Open at Login"; t "login item on" test -f ~/Library/LaunchAgents/com.claudible.menubar.plist; press "Open at Login"; t "login item off" gone test -f ~/Library/LaunchAgents/com.claudible.menubar.plist
   press "Check Now" 0 3; t "all good" has "All Good"; pic general
   pane Voice; pic voice
-  osascript -l JavaScript -e "const w=Application('System Events').processes.byName('claudible').windows[0]; const out=[]; const f=(e)=>{for(const c of e.uiElements()){ if(c.role()==='AXButton'&&out.length<14) out.push(JSON.stringify([c.title(),c.description(),c.name(),c.help(),c.attributes.name().join(' ')])); f(c)}}; f(w); out.slice(3,9).join('\n')"
   press "Play a sample of Samantha" 0 .5; t "sample plays" w 5 pgrep -x say; pic playing; eq "not chosen by playing" "$(C voice)" none
   press "Stop the sample of Samantha"; t "sample stops" w 3 gone pgrep -x say; t "Play is back" has "Play a sample of Samantha"
   press Samantha; eq "voice chosen" "$(C voice)" Samantha; press Fast; eq "speed chosen" "$(C speed)" fast
