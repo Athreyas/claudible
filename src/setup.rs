@@ -92,7 +92,7 @@ pub fn run_setup_with(
     );
     if pick == 1 {
         cfg.engine = EngineKind::Kokoro;
-        offer_espeak(p, installer);
+        offer_espeak(p, paths, installer);
         offer_download(p, paths, installer);
     } else {
         cfg.engine = EngineKind::Say;
@@ -260,7 +260,7 @@ pub fn run_setup_with(
 /// Make sure there is an espeak-ng (Kokoro's phonemizer) that works, offering
 /// to have Homebrew install or repair it. Never fatal: without it the system
 /// voice is used.
-pub fn offer_espeak(p: &dyn Prompter, installer: &dyn ModelInstaller) {
+pub fn offer_espeak(p: &dyn Prompter, paths: &Paths, installer: &dyn ModelInstaller) {
     use crate::engine::kokoro::phonemize::{espeak, Espeak};
     const UNTIL: &str = "Until then the system voice is used.";
     let (problem, offer) = match espeak() {
@@ -293,7 +293,7 @@ pub fn offer_espeak(p: &dyn Prompter, installer: &dyn ModelInstaller) {
         return;
     }
     p.info(&format!("Running {command} ..."));
-    match installer.install_espeak(None) {
+    match crate::helper::install(paths, installer, None) {
         Ok(()) => p.ok("espeak-ng is installed and works"),
         Err(e) => p.warn(&format!("{}: {}. {}. {UNTIL}", e.what, e.why, e.fix)),
     }

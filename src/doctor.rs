@@ -56,7 +56,7 @@ impl Repair {
         match self {
             Repair::Hooks | Repair::OldName => connect(paths, bin, &login_item::RealLaunchCtl),
             Repair::Settings => Config::repair(paths).map(|_| ()),
-            Repair::Espeak => installer.install_espeak(None),
+            Repair::Espeak => crate::helper::install(paths, installer, None),
             Repair::Voices => installer.install(paths, &mut |_, _| {}),
         }
     }

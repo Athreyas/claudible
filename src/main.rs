@@ -480,6 +480,7 @@ fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> sezit::Result<()> {
             if !sezit::deps::espeak_installed() {
                 sezit::setup::offer_espeak(
                     &sezit::prompt::TtyPrompter,
+                    paths,
                     &sezit::models::RealInstaller,
                 );
             }

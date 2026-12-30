@@ -1,8 +1,10 @@
 //! What the settings window says for a given state. Pure, like `model`.
 use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
 use super::model::{Connection, MenuState};
+use super::voices::kokoro_label;
 use crate::config::EngineKind;
 use crate::heard::Outcome;
+use crate::helper::Source;
 use crate::hooks::Blocked;
 use crate::upgrade::{InstallKind, Renewal};
 use std::path::Path;
@@ -24,28 +26,97 @@ fn offer(text: impl Into<String>, button: Option<(&'static str, Action)>) -> Off
     }
 }
 
-/// Above the list of voices: what the natural voices still need, if anything.
+/// espeak-ng, which the natural voices need: whether it is there and works,
+/// who installed it, how the last install went, and the next step if any.
+/// `when` puts a time into words.
+pub fn helper(s: &MenuState, when: impl Fn(u64) -> String) -> Offer {
+    if s.espeak_job == JobStatus::Running {
+        return offer(
+            if s.espeak_broken {
+                "Repairing it with Homebrew. This takes a minute."
+            } else {
+                "Installing it with Homebrew. This takes a minute."
+            },
+            None,
+        );
+    }
+    let last = s.espeak_last.as_ref();
+    if !s.espeak_missing {
+        let from = match &s.espeak_from {
+            Some(Source::App) => "Comes with this app and works.".to_string(),
+            Some(Source::Homebrew(Some(v))) => {
+                format!("Installed with Homebrew and working. Version {v}.")
+            }
+            Some(Source::Homebrew(None)) => "Installed with Homebrew and working.".to_string(),
+            Some(Source::MacPorts) => "Installed with MacPorts and working.".to_string(),
+            Some(Source::Elsewhere(bin)) => format!("Installed and working: {}.", bin.display()),
+            None => "Installed and working.".to_string(),
+        };
+        return offer(
+            match last {
+                Some(l) if l.failed.is_none() && s.espeak_from != Some(Source::App) => format!(
+                    "{from} {} here: {}.",
+                    if l.repair { "Repaired" } else { "Installed" },
+                    when(l.at)
+                ),
+                _ => from,
+            },
+            None,
+        );
+    }
+
+    let failed = last.and_then(|l| Some((l, l.failed.as_ref()?)));
+    let mut text = if s.espeak_broken {
+        let by = match &s.espeak_from {
+            Some(Source::Homebrew(_)) => " with Homebrew",
+            Some(Source::MacPorts) => " with MacPorts",
+            _ => "",
+        };
+        format!("Installed{by}, but it doesn't work.")
+    } else {
+        "Not installed. The natural voices need this free helper.".to_string()
+    };
+    match (failed, &s.espeak_why) {
+        (Some((l, why)), _) => {
+            text += &format!(" The last try, {}, failed: {}.", when(l.at), short(why))
+        }
+        (None, Some(why)) => text += &format!(" It says: {}.", short(why)),
+        _ => {}
+    }
+    if s.no_brew {
+        text += " Homebrew installs it, and isn't on this Mac either.";
+    }
+    if s.engine == EngineKind::Kokoro {
+        text += &format!(
+            " Until it works, the Mac's own voice reads. {} is still your choice.",
+            name_and_kind(&kokoro_label(&s.kokoro_voice)).0
+        );
+    }
+    let button = if s.no_brew {
+        ("Get Homebrew", Action::GetHomebrew)
+    } else if failed.is_some() {
+        ("Try Again", Action::InstallEspeak)
+    } else if s.espeak_broken {
+        ("Repair", Action::InstallEspeak)
+    } else {
+        ("Install", Action::InstallEspeak)
+    };
+    offer(text, Some(button))
+}
+
+/// A program's own message, cut to what fits in a row.
+fn short(why: &str) -> String {
+    let why = why.trim().trim_end_matches('.');
+    match why.char_indices().nth(140) {
+        Some((i, _)) => format!("{}\u{2026}", why[..i].trim_end()),
+        None => why.to_string(),
+    }
+}
+
+/// The natural voices' download, once the helper they need works.
 pub fn natural_voices(s: &MenuState) -> Option<Offer> {
-    if s.model_installed {
-        return s.espeak_missing.then(|| match &s.espeak_job {
-            _ if s.no_brew => offer(
-                "Natural voices need a small helper called espeak-ng. Homebrew installs it, and Homebrew isn't on this Mac. Until then, the system voice is used.",
-                Some(("Get Homebrew", Action::GetHomebrew)),
-            ),
-            JobStatus::Running => offer("Installing espeak-ng\u{2026}", None),
-            JobStatus::Failed(why) => offer(
-                format!("espeak-ng still doesn't work: {why}"),
-                Some(("Try Again", Action::InstallEspeak)),
-            ),
-            JobStatus::Idle if s.espeak_broken => offer(
-                "The helper for natural voices, espeak-ng, is on this Mac but doesn't work. Until it does, the system voice is used.",
-                Some(("Repair", Action::InstallEspeak)),
-            ),
-            JobStatus::Idle => offer(
-                "Natural voices need a small helper called espeak-ng. Until then, the system voice is used.",
-                Some(("Install", Action::InstallEspeak)),
-            ),
-        });
+    if s.model_installed || s.espeak_missing {
+        return None;
     }
     Some(match &s.download {
         DownloadStatus::Running(p) => Offer {
@@ -184,18 +255,24 @@ pub fn connection(s: &MenuState, when: impl Fn(u64) -> String) -> (&'static str,
                     Some(("Unmute", Action::ToggleMute)),
                 ),
             ),
-            (.., None) => (
-                "Connected, no reply yet",
-                connect(
-                    "Ask Claude Code something. A session that was already open may need a restart first.".into(),
-                    "Reconnect",
+            (.., None) => match s.last_reply_at {
+                Some(at) => (
+                    "Connected",
+                    offer(format!("Last reply arrived: {}.", when(at)), None),
                 ),
-            ),
+                None => (
+                    "Connected, no reply yet",
+                    offer(
+                        "Ask Claude Code something. A session that was already open may need a restart first.",
+                        None,
+                    ),
+                ),
+            },
             (.., Some(h)) => {
                 let at = when(h.at);
                 (
                     "Connected",
-                    connect(
+                    offer(
                         match &h.outcome {
                             Outcome::StoodIn => {
                                 format!("Last reply read aloud: {at}, in the Mac's own voice.")
@@ -209,7 +286,7 @@ pub fn connection(s: &MenuState, when: impl Fn(u64) -> String) -> (&'static str,
                                 format!("The last reply couldn't be read aloud. {why}")
                             }
                         },
-                        "Reconnect",
+                        None,
                     ),
                 )
             }
@@ -266,18 +343,63 @@ mod tests {
         assert_eq!((o.button, o.percent), (None, Some(40)));
         s.download = DownloadStatus::Failed("no space left".into());
         assert!(natural_voices(&s).unwrap().text.contains("no space left"));
-        s.model_installed = true;
         s.espeak_missing = true;
-        let o = natural_voices(&s).unwrap();
-        assert_eq!(o.button, Some(("Install", Action::InstallEspeak)));
-        s.espeak_broken = true;
-        let o = natural_voices(&s).unwrap();
-        assert_eq!(o.button, Some(("Repair", Action::InstallEspeak)));
-        s.no_brew = true;
-        let o = natural_voices(&s).unwrap();
-        assert_eq!(o.button, Some(("Get Homebrew", Action::GetHomebrew)));
+        assert_eq!(natural_voices(&s), None, "their helper comes first");
         s.espeak_missing = false;
+        s.model_installed = true;
         assert_eq!(natural_voices(&s), None);
+    }
+
+    #[test]
+    fn the_helper_always_says_how_it_is() {
+        use crate::helper::Last;
+        let say = |s: &MenuState| {
+            let o = helper(s, |at| format!("at {at}"));
+            (o.text, o.button.map(|(title, _)| title))
+        };
+        let mut s = MenuState {
+            espeak_from: Some(Source::Homebrew(Some("1.52.0".into()))),
+            ..MenuState::default()
+        };
+        let (text, button) = say(&s);
+        assert_eq!(button, None);
+        assert!(
+            text.contains("Homebrew and working. Version 1.52.0"),
+            "{text}"
+        );
+        let went = |repair, failed: Option<&str>| {
+            Some(Last {
+                at: 7,
+                repair,
+                failed: failed.map(Into::into),
+            })
+        };
+        s.espeak_last = went(true, None);
+        assert!(say(&s).0.ends_with("Repaired here: at 7."));
+        s.espeak_last = went(false, Some("offline"));
+        assert!(!say(&s).0.contains("offline"), "it works by now");
+
+        s.espeak_missing = true;
+        let (text, button) = say(&s);
+        assert!(text.contains("at 7") && text.contains("offline"), "{text}");
+        assert_eq!(button, Some("Try Again"));
+        s.espeak_last = None;
+        s.espeak_from = None;
+        let (text, button) = say(&s);
+        assert!(text.starts_with("Not installed."), "{text}");
+        assert!(!text.contains("your choice"), "{text}");
+        assert_eq!(button, Some("Install"));
+        s.engine = EngineKind::Kokoro;
+        assert!(say(&s).0.contains("Heart is still your choice"));
+        s.espeak_broken = true;
+        s.espeak_why = Some("x".repeat(500));
+        let (text, button) = say(&s);
+        assert!(text.chars().count() < 350, "{text}");
+        assert_eq!(button, Some("Repair"));
+        s.no_brew = true;
+        assert_eq!(say(&s).1, Some("Get Homebrew"));
+        s.espeak_job = JobStatus::Running;
+        assert_eq!(say(&s).1, None);
     }
 
     #[test]
@@ -361,6 +483,9 @@ mod tests {
         };
         let (_, text, _) = say(&s);
         assert!(text.contains("Ask Claude Code something"), "{text}");
+        assert_eq!(say(&s).2, None, "connected: nothing to connect");
+        s.last_reply_at = Some(5);
+        assert_eq!(say(&s).1, "Last reply arrived: at 5.");
         s.heard = Some(Heard {
             at: 7,
             outcome: Outcome::Read,

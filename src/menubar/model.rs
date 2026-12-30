@@ -4,6 +4,7 @@ use super::voices::{kokoro_label, kokoro_split, VoiceCache, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
 use crate::engine::kokoro::phonemize::{espeak, Espeak};
 use crate::heard::{self, Heard};
+use crate::helper::{self, Source};
 use crate::hooks::{self, Blocked};
 use crate::paths::Paths;
 use crate::shortcuts::Shortcuts;
@@ -84,6 +85,12 @@ pub struct MenuState {
     /// Homebrew, which installs it, isn't here either.
     pub no_brew: bool,
     pub espeak_job: JobStatus,
+    /// Who installed the one that is there, working or not.
+    pub espeak_from: Option<Source>,
+    /// Why it doesn't work.
+    pub espeak_why: Option<String>,
+    /// How the last install or repair from here went.
+    pub espeak_last: Option<helper::Last>,
     /// A newer version found by the update check.
     pub update: Option<String>,
     pub upgrade_job: JobStatus,
@@ -97,6 +104,8 @@ pub struct MenuState {
     pub blocked: Option<Blocked>,
     /// What became of the last reply.
     pub heard: Option<Heard>,
+    /// When the last reply arrived, also at a copy too old to note the above.
+    pub last_reply_at: Option<u64>,
     pub renewal: Renewal,
     pub health: Health,
 }
@@ -124,6 +133,9 @@ impl Default for MenuState {
             espeak_broken: false,
             no_brew: false,
             espeak_job: JobStatus::Idle,
+            espeak_from: None,
+            espeak_why: None,
+            espeak_last: None,
             update: None,
             upgrade_job: JobStatus::Idle,
             summary_sentences: 3,
@@ -133,6 +145,7 @@ impl Default for MenuState {
             connection: Connection::Here,
             blocked: None,
             heard: None,
+            last_reply_at: None,
             renewal: Renewal::Itself,
             health: Health::Unknown,
         }
@@ -177,6 +190,15 @@ impl MenuState {
             espeak_broken: matches!(espeak, Espeak::Broken(..)),
             no_brew: espeak_missing && crate::deps::find_brew().is_none(),
             espeak_job: super::actions::espeak_job(),
+            espeak_from: match &espeak {
+                Espeak::Ready(bin) | Espeak::Broken(bin, _) => Some(Source::of(bin)),
+                Espeak::Missing => None,
+            },
+            espeak_why: match &espeak {
+                Espeak::Broken(_, why) => Some(why.clone()),
+                _ => None,
+            },
+            espeak_last: helper::last(paths),
             update: super::actions::update_available(),
             upgrade_job: super::actions::upgrade_job(),
             summary_sentences: cfg.summary_sentences,
@@ -186,6 +208,11 @@ impl MenuState {
             connection: Connection::load(paths),
             blocked: blocked(paths),
             heard: heard::last(paths),
+            last_reply_at: std::fs::metadata(&paths.last_reply)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs()),
             renewal: crate::upgrade::this_install().renewal(),
             health: super::actions::health(),
         }
