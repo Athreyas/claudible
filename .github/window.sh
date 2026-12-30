@@ -98,12 +98,22 @@ if [ "$1" = espeak ]; then
   echo "== settings with a voice and an engine that aren't there"; printf 'engine = "kokoro"\nkokoro_voice = "af_nobody"\nspeed = "fast"\n' > ~/.config/sezit/config.toml; natural "missing voice"; RESET=y tty "$S" doctor; eq "voice put right" "$("$S" config get kokoro_voice)" af_heart; cat ~/.config/sezit/config.toml | head -20
   printf 'engine = "piper"\nspeed = "fast"\n' > ~/.config/sezit/config.toml; mac "missing engine"; RESET=y tty "$S" doctor; eq "the rest stays" "$("$S" config get speed)" fast
   else "$S" kokoro install </dev/null 2>&1 | tail -1; fi
-  echo "== the app, espeak-ng missing"; "$S" config set engine kokoro; "$S" config set kokoro_voice af_heart; brew uninstall --ignore-dependencies espeak-ng; ESPEAK='n\r' tty packaging/app.sh --install; sleep 4; press "Use This Copy" 0 3; press Connect 0 3; t "General says so" sees "natural voice isn't ready"; full general-missing; mac "app, missing" "$X"
-  press Install 0 2; full general-installing; t "installed by one press" w 60 gone sees "natural voice isn't ready"; natural "app, after Install" "$X"; full general-ready
-  echo "== the app, espeak-ng broken"; nodata; press "Check Now" 0 4; full general-broken; t "says it doesn't work" sees "doesn't work"; press Fix 0 2; full general-fixing; t "Fix repairs it" w 40 has "All Good"; natural "app, after Fix" "$X"; full general-fixed
-  echo "== no Homebrew"; brew uninstall --ignore-dependencies espeak-ng; sudo mv /opt/homebrew/bin/brew "$T/brew"; sleep 3; t "app says Homebrew is missing" sees "Homebrew isn't on this Mac"; full general-no-brew; pane Voice; pic voice-no-brew
-  VOICE='\r' SAVE=n LOGIN=n N=30 tty "$S" setup; ESPEAK=y N=5 tty "$S" doctor; mac "no Homebrew"
-  sudo mv "$T/brew" /opt/homebrew/bin/brew; brew install -q espeak-ng >/dev/null 2>&1; natural "installed by hand in a terminal"; ESPEAK='y\r' tty packaging/app.sh | tail -3
+  echo "== settings: a system voice chosen, espeak-ng missing"; "$S" config set engine say; brew uninstall --ignore-dependencies espeak-ng 2>/dev/null; ESPEAK='n\r' tty packaging/app.sh --install; sleep 4; has Connect && press Connect 0 3; has "Use This Copy" && press "Use This Copy" 0 3
+  t "connected" sees "Connected"; for b in Connect Reconnect "Use This Copy"; do has "$b" && no "no button to connect: $b" || ok "no button to connect: $b"; done; full g-connected
+  pane Voice; t "says it isn't installed" sees "Not installed."; has "Heart*" && no "no natural voices offered" || ok "no natural voices offered"; t "system voices are" has "Samantha*"; has Download && no "no download yet" || ok "no download yet"; pic v-missing
+  tray; key 'keystroke "v"' .5; key 'key code 124' 1; full m-missing; key 'key code 53' .3; key 'key code 53' .3
+  press Install 0 1; t "says it is installing" sees "Installing it with Homebrew"; pic v-installing; t "installed" w 60 sees "Installed with Homebrew and working. Version"; t "and says when" sees "Installed here:"; t "natural voices appear" w 10 has "Heart*"; pic v-ready
+  press "Heart*" 0 2; eq "natural voice chosen" "$("$X" config get engine)" kokoro; natural "after choosing it" "$X"
+  tray; key 'keystroke "v"' .5; key 'key code 124' 1; full m-ready; key 'key code 53' .3; key 'key code 53' .3
+  echo "== removed while a natural voice is chosen"; brew uninstall --ignore-dependencies espeak-ng >/dev/null 2>&1; t "says so" w 10 sees "Heart is still your choice"; has "Heart*" && no "natural voices are gone" || ok "natural voices are gone"; pic v-removed; mac "removed" "$X"; eq "the choice is kept" "$("$X" config get engine)" kokoro
+  pane General; t "General says so" sees "natural voice isn't ready"; t "and which voice read" sees "own voice"; full g-removed
+  brew install -q espeak-ng >/dev/null 2>&1; pane Voice; t "back after an install in a terminal" w 15 has "Heart*"; natural "and used again, nothing pressed" "$X"
+  echo "== broken"; nodata; key 'keystroke "w" using command down'; open -a "$A"; sleep 2; pane Voice; t "says it doesn't work" w 70 sees "but it doesn't work"; has "Heart*" && no "broken: no natural voices" || ok "broken: no natural voices"; pic v-broken; press Repair 0 1; pic v-repairing; t "repaired" w 60 sees "Repaired here:"; pic v-repaired; natural "after Repair" "$X"
+  echo "== an install that fails"; brew uninstall --ignore-dependencies espeak-ng >/dev/null 2>&1; sudo mv /opt/homebrew/bin/brew "$T/brew"; printf '#!/bin/sh\nexit 1\n' > "$T/nobrew"; chmod +x "$T/nobrew"; sudo cp "$T/nobrew" /opt/homebrew/bin/brew; sleep 2; press Install 0 4; t "says why it failed" sees "failed: brew exited with"; t "Try Again" has "Try Again"; pic v-failed
+  echo "== no Homebrew"; sudo rm /opt/homebrew/bin/brew; sleep 3; t "Get Homebrew" has "Get Homebrew"; pic v-no-brew; sudo mv "$T/brew" /opt/homebrew/bin/brew; sleep 2; press "Try Again" 0 1; t "Try Again works" w 60 sees "Installed here:"
+  echo "== the last reply over an update"; natural "before the update" "$X"; pane General; t "read" sees "Last reply read aloud"; ESPEAK='n\r' tty packaging/app.sh --install | tail -1; sleep 5; pane General; t "still there after an update" sees "Last reply read aloud"; full g-updated
+  rm ~/.local/state/sezit/heard.json; sleep 2; t "a reply an older version read" sees "Last reply arrived"; full g-older
+  press "Check Now" 0 4; t "all good" has "All Good"
   cat ~/.local/state/sezit/sezit.log | cut -c1-240; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
 fi
 if [ "$1" = routes ]; then
