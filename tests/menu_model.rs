@@ -402,4 +402,15 @@ fn espeak_row_when_kokoro_ready_but_espeak_missing() {
             .unwrap()
             .enabled
     );
+    s.espeak_job = JobStatus::Idle;
+    s.espeak_broken = true;
+    let m = build(&s);
+    let row = m.entry("Repair espeak-ng for These Voices").unwrap();
+    assert_eq!(row.action, Action::InstallEspeak);
+    s.no_brew = true;
+    let m = build(&s);
+    let row = m
+        .entry("Get Homebrew to Install espeak-ng\u{2026}")
+        .unwrap();
+    assert_eq!(row.action, Action::GetHomebrew);
 }

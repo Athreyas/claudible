@@ -25,6 +25,10 @@ First full release: `cargo install sezit`, with no version to type.
 
 - `sezit doctor` says why replies are quiet: what became of the last one, a Mac whose sound is off, and settings of yours or your organization's that keep Claude Code from running hooks.
 - Saving a transcript no longer holds up the reading. macOS can ask before the first file goes into Documents, and nothing was read until someone answered.
+- espeak-ng is tried, not only looked for. A broken one made Kokoro fall back or fail with no reason shown; now the first copy that works is used, wherever Homebrew, MacPorts or `PATH` keeps it, and setup, the menu and `sezit doctor` offer to install or repair it. If Homebrew is missing too, they say so.
+- `sezit doctor` offers to fix what it finds, asking before each step.
+- `sezit setup` puts right a settings file that an older version or an edit by hand left unreadable, or that names a voice that isn't there. It used to stop with an error. The other settings stay, and the old file is kept beside it.
+- An update check for a package that isn't published yet is no longer logged as a failure every 15 minutes.
 - The open menu no longer closes by itself when something changes, such as the download percentage.
 - `sezit upgrade` restarts the menu-bar app. The release candidates said so, but left the old version running.
 - Turning off Open at Login in the menu no longer quits the app and leaves the setting on.
