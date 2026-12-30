@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-26]
-        part: [espeak app]
+        part: [espeak app, espeak, panes]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

@@ -73,7 +73,8 @@ fi
 if [ "$1" = espeak ] || [ "$1" = routes ]; then
   full() { screencapture -x "$T/$1.png"; sips -Z 1100 -s format jpeg "$T/$1.png" --out "$T/$1.jpg" >/dev/null; echo "PIC $1 $(base64 -i "$T/$1.jpg" | tr -d '\n')"; }
   A=/Applications/Sezit.app; X=$A/Contents/MacOS/sezit; S=~/.cargo/bin/sezit; mkdir -p ~/.cargo/bin; export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-  tty() { expect .github/tty.exp "$@" 2>&1 | sed $'s/\x1b\\[[0-9;?]*[A-Za-z]//g' | tr '\r' '\n' | grep -v '^ *$' | tail -${N:-14}; }
+  # Through a file: a menu bar app started by setup would keep a pipe open.
+  tty() { local o="$T/tty.$RANDOM"; expect .github/tty.exp "$@" >"$o" 2>&1 </dev/null; sed $'s/\x1b\\[[0-9;?]*[A-Za-z]//g' "$o" | tr '\r' '\n' | grep -v '^ *$' | tail -${N:-14}; }
   say_() { pgrep -f '^(/usr/bin/)?say .*-f -$'; }; nat_() { pgrep -x afplay; }; any_() { say_ || nat_; }
   hush() { w 25 gone any_; sleep 1; }
   from() { local p; p=$(ps -o command= -p "$(ps -o ppid= -p "$( (say_; nat_) | head -1)")"); case "$p" in *"$2"*) ok "$1";; *) no "$1 (by $p)";; esac; }
@@ -99,9 +100,9 @@ if [ "$1" = espeak ]; then
   else "$S" kokoro install </dev/null 2>&1 | tail -1; fi
   echo "== the app, espeak-ng missing"; "$S" config set engine kokoro; "$S" config set kokoro_voice af_heart; brew uninstall --ignore-dependencies espeak-ng; ESPEAK='n\r' tty packaging/app.sh --install; sleep 4; press "Use This Copy" 0 3; press Connect 0 3; t "General says so" sees "natural voice isn't ready"; full general-missing; mac "app, missing" "$X"
   press Install 0 2; full general-installing; t "installed by one press" w 60 gone sees "natural voice isn't ready"; natural "app, after Install" "$X"; full general-ready
-  echo "== the app, espeak-ng broken"; nodata; press "Check Now" 0 4; full general-broken; t "says it doesn't work" sees "doesn't work"; press Fix 0 2; full general-fixing; sleep 40; ps -axo pid,etime,command | grep -i "[b]rew" | cut -c1-200; full general-later; tail -20 ~/.local/state/sezit/sezit.log | cut -c1-200; t "Fix repairs it" w 20 has "All Good"; natural "app, after Fix" "$X"; full general-fixed
+  echo "== the app, espeak-ng broken"; nodata; press "Check Now" 0 4; full general-broken; t "says it doesn't work" sees "doesn't work"; press Fix 0 2; full general-fixing; t "Fix repairs it" w 40 has "All Good"; natural "app, after Fix" "$X"; full general-fixed
   echo "== no Homebrew"; brew uninstall --ignore-dependencies espeak-ng; sudo mv /opt/homebrew/bin/brew "$T/brew"; sleep 3; t "app says Homebrew is missing" sees "Homebrew isn't on this Mac"; full general-no-brew; pane Voice; pic voice-no-brew
-  VOICE='\r' SAVE=n LOGIN=n N=30 tty "$S" setup & sleep 60; ps -axo pid,ppid,tty,etime,command | grep "[s]ezit\|[e]xpect" | cut -c1-160; lsof -nP -c sezit 2>/dev/null | grep "ttys\|PIPE" ; wait $!; ESPEAK=y N=5 tty "$S" doctor; mac "no Homebrew"
+  VOICE='\r' SAVE=n LOGIN=n N=30 tty "$S" setup; ESPEAK=y N=5 tty "$S" doctor; mac "no Homebrew"
   sudo mv "$T/brew" /opt/homebrew/bin/brew; brew install -q espeak-ng >/dev/null 2>&1; natural "installed by hand in a terminal"; ESPEAK='y\r' tty packaging/app.sh | tail -3
   cat ~/.local/state/sezit/sezit.log | cut -c1-240; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
 fi
@@ -174,6 +175,7 @@ tray; screencapture -x "$T/m.png"; sips -Z 1400 -s format jpeg "$T/m.png" --out 
 key 'key code 53'
 menu "Settings"; w 5 test "$(se 'count of windows')" = 1
 eq "one window" "$(se 'count of windows')" 1; eq "opens on General" "$(se 'get title of window 1')" General
+if [ "$1" = panes ]; then menu "About"; pic about; key 'keystroke "w" using command down'; fi
 if [ "$1" = voice ]; then
   osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 1
   pane Voice; pic voice-dark
