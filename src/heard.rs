@@ -11,6 +11,9 @@ use std::path::PathBuf;
 pub enum Outcome {
     /// Read aloud, at least from its start.
     Read,
+    /// Read in the Mac's own voice, since the natural one that was chosen
+    /// couldn't be used.
+    StoodIn,
     Muted,
     /// Nothing in it to read, such as a reply that is only code.
     Nothing,

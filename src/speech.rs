@@ -1,5 +1,5 @@
 use crate::clean::{chunk, clean, summary};
-use crate::config::{Config, ReadMode};
+use crate::config::{Config, EngineKind, ReadMode};
 use crate::engine::Engine;
 use crate::fsutil::{create_private_dir, write_atomic};
 use crate::heard::{self, Outcome};
@@ -261,13 +261,14 @@ fn hook_inner(
         }
         read_aloud(
             paths,
+            cfg,
             engine,
             reply_text(cfg, &jsonl, last.clone()).unwrap_or_default(),
         )
     })
 }
 
-fn read_aloud(paths: &Paths, engine: &dyn Engine, text: String) -> Result<()> {
+fn read_aloud(paths: &Paths, cfg: &Config, engine: &dyn Engine, text: String) -> Result<()> {
     if text.trim().is_empty() {
         heard::record(paths, Outcome::Nothing);
         return Ok(());
@@ -287,7 +288,15 @@ fn read_aloud(paths: &Paths, engine: &dyn Engine, text: String) -> Result<()> {
         return Ok(());
     }
     // Before the reading, which can be stopped at any moment.
-    heard::record(paths, Outcome::Read);
+    let stood_in = cfg.engine == EngineKind::Kokoro && engine.name() == "say";
+    heard::record(
+        paths,
+        if stood_in {
+            Outcome::StoodIn
+        } else {
+            Outcome::Read
+        },
+    );
     speak_text(paths, engine, &text)
 }
 
