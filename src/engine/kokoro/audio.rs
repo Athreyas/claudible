@@ -1,7 +1,7 @@
 //! 16-bit PCM WAV writing and `afplay` playback.
 use super::proc::wait_deadline;
 use super::Player;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,8 +11,8 @@ use std::time::{Duration, SystemTime};
 /// Kokoro's output rate.
 pub const SAMPLE_RATE: u32 = 24_000;
 
-fn audio_err(what: &str, why: impl ToString) -> ClaudibleError {
-    ClaudibleError::new(
+fn audio_err(what: &str, why: impl ToString) -> SezitError {
+    SezitError::new(
         what,
         why.to_string(),
         "Check free disk space and that /usr/bin/afplay exists",

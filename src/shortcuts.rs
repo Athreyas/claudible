@@ -3,7 +3,7 @@
 //!
 //! A shortcut is written as modifiers and one key joined by `+`, for example
 //! `ctrl+alt+s` or `cmd+shift+f5`. `off` disables it.
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use std::str::FromStr;
 
 pub const DEFAULT_STOP: &str = "ctrl+alt+s";
@@ -19,8 +19,8 @@ const MODS: [(&str, &[&str], &str); 4] = [
     ("cmd", &["cmd", "command", "super", "meta"], "\u{2318}"),
 ];
 
-fn bad(value: &str, why: impl Into<String>) -> ClaudibleError {
-    ClaudibleError::new(
+fn bad(value: &str, why: impl Into<String>) -> SezitError {
+    SezitError::new(
         format!("'{value}' is not a usable shortcut"),
         why,
         "Write modifiers and one key joined by +, for example ctrl+alt+s or cmd+shift+f5, or off to disable it",

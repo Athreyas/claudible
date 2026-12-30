@@ -119,6 +119,11 @@ pub fn connection(s: &MenuState) -> (&'static str, &'static str, &'static str) {
             "Claude Code reads replies with a different copy on this Mac.",
             "Use This Copy",
         ),
+        Connection::OldName => (
+            "Claudible is still here",
+            "It's this app's old name. Moving over keeps your settings and voices.",
+            "Move Over",
+        ),
         Connection::None => (
             "Not connected",
             "Connect to have replies in Claude Code read aloud.",
@@ -146,11 +151,8 @@ pub fn folder(dir: &Path, home: &Path) -> String {
 /// How the program was installed, and how to remove the program itself.
 pub fn installed_with(kind: &InstallKind) -> (&'static str, &'static str) {
     match kind {
-        InstallKind::Cargo(_) => (
-            "cargo install",
-            "run `cargo uninstall claudible` in Terminal",
-        ),
-        InstallKind::Homebrew => ("Homebrew", "run `brew uninstall claudible` in Terminal"),
+        InstallKind::Cargo(_) => ("cargo install", "run `cargo uninstall sezit` in Terminal"),
+        InstallKind::Homebrew => ("Homebrew", "run `brew uninstall sezit` in Terminal"),
         InstallKind::App => ("Mac app", "move it to the Trash"),
         InstallKind::Other => ("Copied or built by hand", "delete its file"),
     }
@@ -225,7 +227,7 @@ mod tests {
     #[test]
     fn health_names_the_first_problem() {
         let mut s = MenuState {
-            health: Health::Bad("Stop hook installed: Run `claudible setup`".into(), 3),
+            health: Health::Bad("Stop hook installed: Run `sezit setup`".into(), 3),
             ..MenuState::default()
         };
         assert!(health(&s).text.starts_with("3 problems"));

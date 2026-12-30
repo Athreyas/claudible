@@ -273,36 +273,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
-name = "claudible"
-version = "0.2.0"
-dependencies = [
- "clap",
- "console",
- "dialoguer",
- "global-hotkey",
- "hound",
- "libc",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "ort",
- "png",
- "regex",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "sysinfo",
- "tao",
- "tempfile",
- "tiny_http",
- "toml 0.8.23",
- "tray-icon",
- "ureq 2.12.1",
- "zip",
-]
-
-[[package]]
 name = "colorchoice"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2262,6 +2232,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "sezit"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "console",
+ "dialoguer",
+ "global-hotkey",
+ "hound",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "ort",
+ "png",
+ "regex",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sysinfo",
+ "tao",
+ "tempfile",
+ "tiny_http",
+ "toml 0.8.23",
+ "tray-icon",
+ "ureq 2.12.1",
+ "zip",
 ]
 
 [[package]]

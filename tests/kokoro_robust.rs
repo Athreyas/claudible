@@ -1,10 +1,10 @@
 //! Timeouts, pipe safety, panic safety, private temp audio, sentinel retry.
-use claudible::engine::kokoro::audio::{AfplayPlayer, SAMPLE_RATE};
-use claudible::engine::kokoro::phonemize::{split_fragment, EspeakCli, Phonemizer};
-use claudible::engine::kokoro::{KokoroEngine, Player, Synth};
-use claudible::engine::Engine;
-use claudible::paths::Paths;
-use claudible::Result;
+use sezit::engine::kokoro::audio::{AfplayPlayer, SAMPLE_RATE};
+use sezit::engine::kokoro::phonemize::{split_fragment, EspeakCli, Phonemizer};
+use sezit::engine::kokoro::{KokoroEngine, Player, Synth};
+use sezit::engine::Engine;
+use sezit::paths::Paths;
+use sezit::Result;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -313,7 +313,7 @@ fn sentinel_gives_up_after_three_attempts_and_logs() {
 
 #[test]
 fn stdin_write_error_is_reported() {
-    use claudible::engine::kokoro::phonemize::check_stdin_write;
+    use sezit::engine::kokoro::phonemize::check_stdin_write;
     use std::io::{Error, ErrorKind};
     let other = || Err(Error::other("disk on fire"));
     let e = check_stdin_write(other(), true).unwrap_err();

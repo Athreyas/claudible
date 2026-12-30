@@ -3,7 +3,7 @@
 //! file names its holder, so an upgrade or uninstall can stop that app.
 use crate::paths::Paths;
 use crate::speech::{process_start_time, PidRecord};
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -15,7 +15,7 @@ pub struct InstanceLock(#[allow(dead_code)] File);
 
 fn open(paths: &Paths) -> Result<File> {
     let fail = |e: std::io::Error| {
-        ClaudibleError::new(
+        SezitError::new(
             "Can't create the menu-bar lock file",
             format!("{}: {e}", paths.state_dir.join("menubar.lock").display()),
             "Check that the state folder is writable",

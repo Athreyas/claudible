@@ -1,7 +1,7 @@
 //! Private-by-default file helpers: atomic writes with the mode set at
 //! creation, and 0700 directories.
 
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use std::fs::{DirBuilder, OpenOptions, Permissions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -51,7 +51,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()>
 /// existing one is left alone.
 pub fn create_private_dir(dir: &Path) -> Result<()> {
     let fail = |what: String, e: std::io::Error| {
-        ClaudibleError::new(what, e.to_string(), "Check the folder's permissions")
+        SezitError::new(what, e.to_string(), "Check the folder's permissions")
     };
     if dir.is_dir() {
         return Ok(());

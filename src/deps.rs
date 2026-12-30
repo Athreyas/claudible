@@ -1,6 +1,6 @@
 //! espeak-ng, the one outside program Kokoro needs, installed through
 //! Homebrew with the user's consent.
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -13,8 +13,8 @@ pub fn espeak_installed() -> bool {
     crate::engine::kokoro::phonemize::find_espeak().is_some()
 }
 
-pub fn no_brew() -> ClaudibleError {
-    ClaudibleError::new(
+pub fn no_brew() -> SezitError {
+    SezitError::new(
         "Can't install espeak-ng",
         "Homebrew is not installed",
         "Install Homebrew from https://brew.sh, then run `brew install espeak-ng`",
@@ -37,7 +37,7 @@ pub fn install_espeak(brew: &Path, log: Option<&Path>) -> Result<()> {
         }
     }
     let status = cmd.status().map_err(|e| {
-        ClaudibleError::new(
+        SezitError::new(
             "Can't run Homebrew",
             format!("{}: {e}", brew.display()),
             "Run `brew install espeak-ng` yourself",
@@ -46,7 +46,7 @@ pub fn install_espeak(brew: &Path, log: Option<&Path>) -> Result<()> {
     if status.success() {
         Ok(())
     } else {
-        Err(ClaudibleError::new(
+        Err(SezitError::new(
             "Homebrew could not install espeak-ng",
             format!("brew exited with {status}"),
             "Run `brew install espeak-ng` in a terminal to see why",

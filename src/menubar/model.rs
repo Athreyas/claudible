@@ -12,6 +12,8 @@ use std::path::PathBuf;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Connection {
     None,
+    /// Claudible's: this app under its old name.
+    OldName,
     /// Another copy's, such as one from cargo beside the Mac app.
     Elsewhere,
     Here,
@@ -19,6 +21,9 @@ pub enum Connection {
 
 impl Connection {
     fn load(paths: &Paths) -> Connection {
+        if crate::hooks::has_old_hooks(&paths.claude_settings) {
+            return Connection::OldName;
+        }
         if !crate::doctor::connected(&paths.claude_settings) {
             return Connection::None;
         }
@@ -295,14 +300,14 @@ fn update_item(s: &MenuState) -> Option<Item> {
     let v = s.update.as_ref()?;
     if s.renewal != Renewal::Itself {
         // Settings says how, under Updates.
-        return Some(entry(&format!("Claudible {v} Is Available"), Action::Settings).into());
+        return Some(entry(&format!("Sezit {v} Is Available"), Action::Settings).into());
     }
     let row = |label: &str| entry(label, Action::Upgrade);
     Some(
         match &s.upgrade_job {
-            JobStatus::Running => row(&format!("Updating to Claudible {v}\u{2026}")).enabled(false),
+            JobStatus::Running => row(&format!("Updating to Sezit {v}\u{2026}")).enabled(false),
             JobStatus::Failed(_) => row("Update Failed \u{2013} Try Again"),
-            JobStatus::Idle => row(&format!("Update to Claudible {v}")),
+            JobStatus::Idle => row(&format!("Update to Sezit {v}")),
         }
         .into(),
     )
@@ -450,7 +455,7 @@ fn tooltip(s: &MenuState) -> String {
         },
     };
     let state = if s.muted { "muted" } else { "reading replies" };
-    format!("Claudible: {state} ({voice})")
+    format!("Sezit: {state} ({voice})")
 }
 
 /// The menu, following Apple's guidelines for menus and menu bar extras:
@@ -485,8 +490,8 @@ pub fn build(s: &MenuState) -> MenuModel {
             .shortcut(&Some("cmd+,".to_string()))
             .into(),
         entry("Check for Problems", Action::RunDoctor).into(),
-        entry("About Claudible", Action::About).into(),
-        entry("Quit Claudible", Action::Quit)
+        entry("About Sezit", Action::About).into(),
+        entry("Quit Sezit", Action::Quit)
             .shortcut(&Some("cmd+q".to_string()))
             .into(),
     ]);

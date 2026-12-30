@@ -1,13 +1,13 @@
 #!/bin/bash
 # Opens the settings window by hand on a disposable Mac and takes its picture.
 # Pictures are printed as base64, since that is all that can be read from here.
-B=$PWD/target/debug/claudible; T=$RUNNER_TEMP/w; mkdir -p "$T"
+B=$PWD/target/debug/sezit; T=$RUNNER_TEMP/w; mkdir -p "$T"
 ok() { echo "PASS  $1"; }; no() { echo "FAIL  $1"; }
 eq() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1 (got: $2 | want: $3)"; fi; }
 w() { local s=$1; shift; for _ in $(seq $((s*5))); do "$@" >/dev/null 2>&1 && return 0; sleep .2; done; return 1; }
 t() { local n=$1; shift; if "$@" >/dev/null 2>&1; then ok "$n"; else no "$n"; fi; }
 gone() { ! "$@" >/dev/null 2>&1; }
-se() { osascript -e "tell application \"System Events\" to tell process \"claudible\" to $1" 2>&1; }
+se() { osascript -e "tell application \"System Events\" to tell process \"sezit\" to $1" 2>&1; }
 clickat() { osascript -l JavaScript -e "ObjC.import('CoreGraphics'); const p={x:$1,y:$2}; for (const t of [5,1,2]) { \$.CGEventPost(0, \$.CGEventCreateMouseEvent(null, t, p, 0)); delay(0.05); }"; }
 mid() { se "get {position, size} of $1" | awk -F', ' '{print $1+$3/2, $2+$4/2}'; }
 tray() { clickat $(mid "menu bar item 1 of menu bar (count of menu bars)") & sleep 1.5; }
@@ -17,7 +17,7 @@ pic() { local r; r=$(se 'get {position, size} of window 1' | awk -F', ' '{print 
 C() { "$B" config get "$1"; }
 cat > "$T/f.js" <<'J'
 // By position: elements asked for by name all turn into the first of that name.
-function run([name, act]) { const p = Application('System Events').processes.byName('claudible'); let out = 'not found';
+function run([name, act]) { const p = Application('System Events').processes.byName('sezit'); let out = 'not found';
   const ok = (n) => n && (n === name || (name.endsWith('*') && n.startsWith(name.slice(0, -1))));
   const walk = (e) => { const u = e.uiElements, r = u.role(), t = u.title(), d = u.description(), v = u.value();
     for (let i = 0; i < r.length; i++) {
@@ -39,24 +39,24 @@ if [ "$1" = ship ]; then
   ESPEAK_NG=target/espeak-ng/ship packaging/app.sh --dmg 2>&1 | tail -8; D=$(ls -t target/app.*/*.dmg | head -1); ls -la "$D"; du -sh target/app.*/*.app; find target/app.*/*.app -maxdepth 4 | grep -v espeak-ng-data/ | sed 's/.*\.app/app/'
   wc -c target/app.*/*.app/Contents/Resources/licenses/LIBRARIES; grep -c '^=====' target/app.*/*.app/Contents/Resources/licenses/LIBRARIES
   for i in $(seq 1 1); do codesign --verify --strict --deep --verbose=2 target/app.*/*.app; done
-  hdiutil attach -quiet "$D"; V=$(ls -d /Volumes/*/*.app); echo "$V"; open "$V"; sleep 5; full from-dmg; t "asks to be moved" sees "Claude Code has to find it there"; se "get {role, subrole, name} of every window"; se "get entire contents of window 1" | cut -c1-300; key "key code 36" 2; gone pgrep -f "Volumes/.*MacOS/claudible" || { echo "note: Return did not quit it"; press Quit 0 2; }; t "and quits" gone pgrep -f 'MacOS/claudible'
-  pkill -f "Volumes/.*MacOS/claudible"; sleep 1; N=$(basename "$V"); A=/Applications/$N; X=$A/Contents/MacOS/claudible; ditto "$V" "$A"; hdiutil detach -quiet "$(dirname "$V")"
+  hdiutil attach -quiet "$D"; V=$(ls -d /Volumes/*/*.app); echo "$V"; open "$V"; sleep 5; full from-dmg; t "asks to be moved" sees "Claude Code has to find it there"; se "get {role, subrole, name} of every window"; se "get entire contents of window 1" | cut -c1-300; key "key code 36" 2; gone pgrep -f "Volumes/.*MacOS/sezit" || { echo "note: Return did not quit it"; press Quit 0 2; }; t "and quits" gone pgrep -f 'MacOS/sezit'
+  pkill -f "Volumes/.*MacOS/sezit"; sleep 1; N=$(basename "$V"); A=/Applications/$N; X=$A/Contents/MacOS/sezit; ditto "$V" "$A"; hdiutil detach -quiet "$(dirname "$V")"
   open "$A"; sleep 4; t "welcome" sees "Welcome to"; pic welcome; key 'key code 36' 2; t "Return connects" sees "Connected"; eq "hooks run the app" "$(grep -c "$X" ~/.claude/settings.json)" 2; pic after-welcome
   "$X" kokoro install </dev/null 2>&1 | tail -1; "$X" config set engine kokoro; sleep 2; pane Voice; sees "small helper" && no "helper is inside" || ok "helper is inside"; pic ship-voice
-  press "Play a sample of Emma*" 0 1; t "natural sample plays without Homebrew" w 20 pgrep -x afplay; cat ~/.local/state/claudible/claudible.log
+  press "Play a sample of Emma*" 0 1; t "natural sample plays without Homebrew" w 20 pgrep -x afplay; cat ~/.local/state/sezit/sezit.log
   HOMEBREW_NO_AUTO_UPDATE=1 brew install -q espeak-ng >/dev/null 2>&1; same=0
   while read -r l; do a=$(echo "$l" | ESPEAK_DATA_PATH="$A/Contents/Resources/espeak-ng-data" "$A/Contents/Helpers/espeak-ng" -q -b 1 -v en-us --ipa); b=$(echo "$l" | /opt/homebrew/bin/espeak-ng -q -b 1 -v en-us --ipa); [ "$a" = "$b" ] && same=$((same+1)) || echo "differs: $a | $b"; done < <(grep -hE '^[A-Z][a-z ,]{30,}' README.md docs/*.md CHANGELOG.md CONTRIBUTING.md | head -25; echo "the"; echo "in it"; echo "déjà vu at the café")
   echo "$same lines give the same sounds as Homebrew's espeak-ng"
-  CLAUDIBLE_TEST_MODEL_DIR=$HOME/.local/share/claudible/models timeout 300 cargo test --locked token_ids -- --ignored 2>&1 | grep "^test .*token\|panicked\|error" | head
+  SEZIT_TEST_MODEL_DIR=$HOME/.local/share/sezit/models timeout 300 cargo test --locked token_ids -- --ignored 2>&1 | grep "^test .*token\|panicked\|error" | head
   ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
 fi
 if [ "$1" = app ]; then
   full() { screencapture -x "$T/$1.png"; sips -Z 1100 -s format jpeg "$T/$1.png" --out "$T/$1.jpg" >/dev/null; echo "PIC $1 $(base64 -i "$T/$1.jpg" | tr -d '\n')"; }
-  A=/Applications/Claudible.app; X=$A/Contents/MacOS/claudible; running() { pgrep -fl 'MacOS/claudible'; }
-  mkdir -p ~/.cargo/bin; cp target/release/claudible ~/.cargo/bin/claudible; ~/.cargo/bin/claudible setup </dev/null | tail -3; ~/.cargo/bin/claudible menubar >/dev/null 2>&1 & sleep 3
-  t "a cargo copy runs" pgrep -f 'cargo/bin/claudible menubar$'
+  A=/Applications/Sezit.app; X=$A/Contents/MacOS/sezit; running() { pgrep -fl 'MacOS/sezit'; }
+  mkdir -p ~/.cargo/bin; cp target/release/sezit ~/.cargo/bin/sezit; ~/.cargo/bin/sezit setup </dev/null | tail -3; ~/.cargo/bin/sezit menubar >/dev/null 2>&1 & sleep 3
+  t "a cargo copy runs" pgrep -f 'cargo/bin/sezit menubar$'
   time packaging/app.sh --install; sleep 4
-  t "app runs from Applications" running; t "the cargo copy made way" gone pgrep -f 'cargo/bin/claudible menubar$'
+  t "app runs from Applications" running; t "the cargo copy made way" gone pgrep -f 'cargo/bin/sezit menubar$'
   codesign -dv "$A" 2>&1 | grep -i "signature\|identifier\|teamid"; du -sh "$A"; spctl --status; spctl -a -vv "$A"
   eq "Settings opens by itself" "$(se 'count of windows')" 1; t "says it is another copy" sees "Connected to another copy"; pic app-elsewhere
   press "Use This Copy" 0 2; t "connected" sees "Connected"; n0=$(grep -c "$X" ~/.claude/settings.json); eq "both hooks run the app" "$n0" 2
@@ -65,15 +65,20 @@ if [ "$1" = app ]; then
   python3 -c 'import json; print(json.dumps({"type":"user","message":{"role":"user","content":"Hi"}})); print(json.dumps({"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Hello from the app, which has a few more words to say here."}]}}))' > "$T/t.jsonl"
   echo "{\"session_id\":\"a\",\"transcript_path\":\"$T/t.jsonl\",\"cwd\":\"/tmp\",\"hook_event_name\":\"Stop\"}" | "$X" speak; t "a reply is spoken" w 5 pgrep -x say; "$X" stop
   pane Updates; pic app-updates; t "says Mac app" sees "Mac app"; pane Voice; pic app-voice
-  pane General; press "Open at Login" 0 2; t "login item runs the app" grep -q "$X" ~/Library/LaunchAgents/com.claudible.menubar.plist
-  menu "Quit"; t "quits" w 4 gone running; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.claudible.menubar.plist; sleep 3; t "starts at login" running; eq "quietly" "$(se 'count of windows')" 0
+  pane General; press "Open at Login" 0 2; t "login item runs the app" grep -q "$X" ~/Library/LaunchAgents/com.sezit.menubar.plist
+  menu "Quit"; t "quits" w 4 gone running; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.sezit.menubar.plist; sleep 3; t "starts at login" running; eq "quietly" "$(se 'count of windows')" 0
   open -a "$A"; sleep 2; eq "opened after a login start: Settings" "$(se 'count of windows')" 1; eq "one app then too" "$(running | wc -l | tr -d ' ')" 1; running
   open /Applications; sleep 2; full finder
-  press "Uninstall…" 0 1.5; full app-alert; press Uninstall 0 4; t "uninstall quits it" gone running; grep -c claudible ~/.claude/settings.json
+  press "Uninstall…" 0 1.5; full app-alert; press Uninstall 0 4; t "uninstall quits it" gone running; grep -c sezit ~/.claude/settings.json
+  # Coming from Claudible, this app's old name
+  mkdir -p ~/.config/claudible ~/.claude; echo 'speed = "fast"' > ~/.config/claudible/config.toml
+  python3 -c 'import json,os; h=lambda c: [{"hooks":[{"type":"command","command":"/Users/runner/.cargo/bin/claudible "+c}]}]; json.dump({"hooks":{"Stop":h("speak"),"UserPromptSubmit":h("stop")}}, open(os.path.expanduser("~/.claude/settings.json"),"w"))'
+  open "$A"; sleep 4; t "sees the old app" sees "Claudible is still here"; full move-over; press "Move Over" 0 3; t "moved over" sees "Connected"; eq "old settings kept" "$("$X" config get speed)" fast
+  eq "hooks moved" "$(grep -c "$X" ~/.claude/settings.json) $(grep -c claudible ~/.claude/settings.json)" "2 0"; full moved-over; ls -d ~/.config/claudible; cat ~/.local/state/sezit/sezit.log; pkill -f 'MacOS/sezit'; sleep 1
   # As a download that was never moved: quarantined, in Downloads
-  mkdir -p ~/Downloads/dl; ditto -c -k --keepParent "$A" ~/Downloads/dl/a.zip; mv "$A" ~/.Trash/; (cd ~/Downloads/dl && ditto -x -k a.zip .); xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;$(uuidgen)" ~/Downloads/dl/Claudible.app
-  xattr -p com.apple.quarantine ~/Downloads/dl/Claudible.app; open ~/Downloads/dl/Claudible.app & sleep 6; full downloaded; running
-  spctl -a -vv ~/Downloads/dl/Claudible.app; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
+  mkdir -p ~/Downloads/dl; ditto -c -k --keepParent "$A" ~/Downloads/dl/a.zip; mv "$A" ~/.Trash/; (cd ~/Downloads/dl && ditto -x -k a.zip .); xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;$(uuidgen)" ~/Downloads/dl/Sezit.app
+  xattr -p com.apple.quarantine ~/Downloads/dl/Sezit.app; open ~/Downloads/dl/Sezit.app & sleep 6; full downloaded; running
+  spctl -a -vv ~/Downloads/dl/Sezit.app; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
 fi
 "$B" menubar >"$T/log" 2>&1 & sleep 3
 tray; screencapture -x "$T/m.png"; sips -Z 1400 -s format jpeg "$T/m.png" --out "$T/m.jpg" >/dev/null 2>&1; echo "PIC menu $(base64 -i "$T/m.jpg" | tr -d '\n')"
@@ -92,8 +97,8 @@ if [ "$1" = voice ]; then
   for i in 1 2 3 4 5; do w 12 has "Stop the sample*" || break; sleep 2; has "Stop the sample*" || break; done; has "Stop the sample*" && no "Play comes back when the sample ends" || ok "Play comes back when the sample ends"
 else
   t "not connected yet" sees "Not connected"; pic general-off
-  press Connect; t "hooks added" test "$(grep -o 'claudible speak\|claudible stop' ~/.claude/settings.json | sort -u | wc -l | tr -d ' ')" = 2; t "says connected" sees Connected
-  press "Open at Login"; t "login item on" test -f ~/Library/LaunchAgents/com.claudible.menubar.plist; press "Open at Login"; t "login item off" gone test -f ~/Library/LaunchAgents/com.claudible.menubar.plist
+  press Connect; t "hooks added" test "$(grep -o 'sezit speak\|sezit stop' ~/.claude/settings.json | sort -u | wc -l | tr -d ' ')" = 2; t "says connected" sees Connected
+  press "Open at Login"; t "login item on" test -f ~/Library/LaunchAgents/com.sezit.menubar.plist; press "Open at Login"; t "login item off" gone test -f ~/Library/LaunchAgents/com.sezit.menubar.plist
   press "Check Now" 0 3; t "all good" has "All Good"; pic general
   pane Voice; pic voice
   press "Play a sample of Samantha" 0 .5; t "sample plays" w 5 pgrep -x say; pic playing; eq "not chosen by playing" "$(C voice)" none
@@ -102,24 +107,24 @@ else
   "$B" config set speed slow >/dev/null; "$B" config set voice Fred >/dev/null; sleep 2; has "Slow" && osascript -l JavaScript "$T/f.js" Slow look; osascript -l JavaScript "$T/f.js" Fred look
   pane Reading; pic reading
   press "Short Summary"; eq "read mode" "$(C read_mode)" summary
-  se 'get value of incrementors of group 1 of window 1'; osascript -l JavaScript -e "const w=Application('System Events').processes.byName('claudible').windows[0]; const f=(e)=>{for(const c of e.uiElements()){ if(c.role()==='AXIncrementor'){ c.buttons[0].actions.byName('AXPress').perform(); return true } if(f(c)) return true } return false}; f(w)"; sleep 1; eq "longer summary" "$(C summary_sentences)" 4; t "4 sentences" sees "4 sentences"
+  se 'get value of incrementors of group 1 of window 1'; osascript -l JavaScript -e "const w=Application('System Events').processes.byName('sezit').windows[0]; const f=(e)=>{for(const c of e.uiElements()){ if(c.role()==='AXIncrementor'){ c.buttons[0].actions.byName('AXPress').perform(); return true } if(f(c)) return true } return false}; f(w)"; sleep 1; eq "longer summary" "$(C summary_sentences)" 4; t "4 sentences" sees "4 sentences"
   press "Say when code is skipped"; eq "code notice off" "$(C code_notice)" false
   press "Save each conversation as a file"; eq "transcripts on" "$(C archive_enabled)" true
   mkdir -p ~/Desktop/notes; press "Choose…" 0 2; key 'keystroke "g" using {command down, shift down}'; key "keystroke \"$HOME/Desktop/notes\""; key 'key code 36' 1; screencapture -x "$T/c.png"; key 'key code 36' 2; eq "folder" "$(C archive_dir)" "$HOME/Desktop/notes"; pic reading-set
   pane Shortcuts; pic shortcuts
-  press "Mute or unmute*" 0 .5; pic recording; key 'key code 46 using {control down, option down}'; t "old shortcut does not act while recording" gone test -f ~/.config/claudible/muted; eq "same keys again" "$(C shortcut_mute)" ctrl+alt+m
+  press "Mute or unmute*" 0 .5; pic recording; key 'key code 46 using {control down, option down}'; t "old shortcut does not act while recording" gone test -f ~/.config/sezit/muted; eq "same keys again" "$(C shortcut_mute)" ctrl+alt+m
   press "Mute or unmute*" 0 .5; key 'key code 1 using {control down, option down}'; t "taken keys are refused" sees "already used"; pic taken; key 'keystroke "x"'; t "a bare letter is refused" sees "Not usable"; key 'key code 40 using {command down, shift down}'; eq "new keys" "$(C shortcut_mute)" shift+cmd+k
-  key 'key code 40 using {command down, shift down}'; t "new shortcut works" test -f ~/.config/claudible/muted; key 'key code 40 using {command down, shift down}'; t "and again" gone test -f ~/.config/claudible/muted
+  key 'key code 40 using {command down, shift down}'; t "new shortcut works" test -f ~/.config/sezit/muted; key 'key code 40 using {command down, shift down}'; t "and again" gone test -f ~/.config/sezit/muted
   press "Repeat last reply*" 0 .5; key 'key code 53'; eq "Esc keeps" "$(C shortcut_repeat)" ctrl+alt+r; press "Repeat last reply*" 0 .5; key 'key code 51'; eq "Delete clears" "$(C shortcut_repeat)" off; pic shortcuts-set
-  press "Stop reading*" 0 .5; pane General; key 'key code 40 using {command down, shift down}'; t "leaving the pane ends recording" test -f ~/.config/claudible/muted; "$B" unmute; pane Shortcuts
+  press "Stop reading*" 0 .5; pane General; key 'key code 40 using {command down, shift down}'; t "leaving the pane ends recording" test -f ~/.config/sezit/muted; "$B" unmute; pane Shortcuts
   press "Stop reading*" 0 .5; key 'keystroke "w" using command down'; eq "command W is a shortcut while recording" "$(C shortcut_stop)" cmd+w
   press "Restore Defaults"; eq "defaults" "$(C shortcut_stop) $(C shortcut_repeat) $(C shortcut_mute)" "ctrl+alt+s ctrl+alt+r ctrl+alt+m"
   pane Updates; press "Check Now" 0 4; pic updates; t "update answer" sees "newest version"; press "Check for updates automatically"; eq "auto check off" "$(C check_updates)" false
-  key 'keystroke "w" using command down'; eq "cmd-W closes" "$(se 'count of windows')" 0; t "app still runs" pgrep -f 'claudible menubar$'
+  key 'keystroke "w" using command down'; eq "cmd-W closes" "$(se 'count of windows')" 0; t "app still runs" pgrep -f 'sezit menubar$'
   osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 1
   menu "Settings"; eq "reopens on the same pane" "$(se 'get title of window 1')" Updates; pic updates-dark; pane Shortcuts; pic shortcuts-dark; pane Reading; pic reading-dark; pane Voice; pic voice-dark; pane General; pic general-dark
   press "Uninstall…" 0 1.5; screencapture -x "$T/a.png"; sips -Z 1100 -s format jpeg "$T/a.png" --out "$T/a.jpg" >/dev/null; echo "PIC alert $(base64 -i "$T/a.jpg" | tr -d '\n')"
-  key 'key code 53'; t "Cancel keeps it" pgrep -f 'claudible menubar$'; grep -c claudible ~/.claude/settings.json
-  press "Uninstall…" 0 1.5; press Uninstall 0 4; t "app quits" gone pgrep -f 'claudible menubar$'; python3 -c 'import json,os,sys; sys.exit(json.load(open(os.path.expanduser("~/.claude/settings.json")))!=json.loads(sys.argv[1]))' "$seed" && ok "Claude's settings as before" || no "Claude's settings as before"; find ~/.config/claudible ~/.local/state/claudible -type f 2>/dev/null
+  key 'key code 53'; t "Cancel keeps it" pgrep -f 'sezit menubar$'; grep -c sezit ~/.claude/settings.json
+  press "Uninstall…" 0 1.5; press Uninstall 0 4; t "app quits" gone pgrep -f 'sezit menubar$'; python3 -c 'import json,os,sys; sys.exit(json.load(open(os.path.expanduser("~/.claude/settings.json")))!=json.loads(sys.argv[1]))' "$seed" && ok "Claude's settings as before" || no "Claude's settings as before"; find ~/.config/sezit ~/.local/state/sezit -type f 2>/dev/null
 fi
-cat "$T/log"; tail -20 ~/.local/state/claudible/claudible.log 2>/dev/null; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
+cat "$T/log"; tail -20 ~/.local/state/sezit/sezit.log 2>/dev/null; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0

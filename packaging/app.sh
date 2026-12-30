@@ -18,8 +18,8 @@
 set -euo pipefail
 
 # The app's name and identifier live here and nowhere else in packaging.
-NAME="Claudible"
-LOCAL_ID="local.test.claudible"
+NAME="Sezit"
+LOCAL_ID="local.test.sezit"
 
 id="${APP_ID:-$LOCAL_ID}"
 identity="${SIGN_IDENTITY:--}"
@@ -32,7 +32,7 @@ cd "$(dirname "$0")/.."
 target="${CARGO_TARGET_DIR:-target}"
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 
-cargo build --release --locked --bin claudible
+cargo build --release --locked --bin sezit
 cargo build --release --locked --example iconset
 
 mkdir -p "$target"
@@ -41,7 +41,7 @@ app="$out/$NAME.app"
 res="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$res/licenses"
 # Keeps the program's name: Claude Code's hooks are recognised by it.
-cp "$target/release/claudible" "$app/Contents/MacOS/claudible"
+cp "$target/release/sezit" "$app/Contents/MacOS/sezit"
 "$target/release/examples/iconset" "$out/icon.iconset"
 iconutil -c icns "$out/icon.iconset" -o "$res/AppIcon.icns"
 cp LICENSE-MIT LICENSE-APACHE "$res/licenses/"
@@ -62,7 +62,7 @@ cat >"$app/Contents/Info.plist" <<PLIST
 	<key>CFBundleName</key><string>$NAME</string>
 	<key>CFBundleDisplayName</key><string>$NAME</string>
 	<key>CFBundleIdentifier</key><string>$id</string>
-	<key>CFBundleExecutable</key><string>claudible</string>
+	<key>CFBundleExecutable</key><string>sezit</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>

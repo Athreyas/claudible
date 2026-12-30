@@ -1,13 +1,13 @@
-use claudible::config::{Config, EngineKind};
-use claudible::engine::kokoro::audio::{write_wav, AfplayPlayer, SAMPLE_RATE};
-use claudible::engine::kokoro::phonemize::{EspeakCli, Phonemizer};
-use claudible::engine::kokoro::tokens::{split_phonemes, tokenize, MAX_TOKENS};
-use claudible::engine::kokoro::voices::{list_voices, Styles, VoiceFile};
-use claudible::engine::kokoro::{select_engine, select_engine_with, KokoroEngine, Player, Synth};
-use claudible::engine::Engine;
-use claudible::models::{ModelFiles, PINNED};
-use claudible::paths::Paths;
-use claudible::{ClaudibleError, Result};
+use sezit::config::{Config, EngineKind};
+use sezit::engine::kokoro::audio::{write_wav, AfplayPlayer, SAMPLE_RATE};
+use sezit::engine::kokoro::phonemize::{EspeakCli, Phonemizer};
+use sezit::engine::kokoro::tokens::{split_phonemes, tokenize, MAX_TOKENS};
+use sezit::engine::kokoro::voices::{list_voices, Styles, VoiceFile};
+use sezit::engine::kokoro::{select_engine, select_engine_with, KokoroEngine, Player, Synth};
+use sezit::engine::Engine;
+use sezit::models::{ModelFiles, PINNED};
+use sezit::paths::Paths;
+use sezit::{Result, SezitError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -80,7 +80,7 @@ struct FakePhon {
 impl Phonemizer for FakePhon {
     fn phonemize(&self, text: &str) -> Result<String> {
         if self.fail_on == Some(text) {
-            return Err(ClaudibleError::new("phonemizer broke", "fake", "none"));
+            return Err(SezitError::new("phonemizer broke", "fake", "none"));
         }
         if text == "silent" {
             return Ok(String::new());
@@ -102,7 +102,7 @@ impl Synth for FakeSynth {
         let mut n = self.calls.lock().unwrap();
         *n += 1;
         if self.fail_on_call == Some(*n) {
-            return Err(ClaudibleError::new("ort broke", "fake", "none"));
+            return Err(SezitError::new("ort broke", "fake", "none"));
         }
         Ok(vec![0.1; 240])
     }
@@ -119,7 +119,7 @@ impl Player for FakePlayer {
         let mut n = self.played.lock().unwrap();
         *n += 1;
         if self.fail_on_play == Some(*n) {
-            return Err(ClaudibleError::new("afplay broke", "fake", "none"));
+            return Err(SezitError::new("afplay broke", "fake", "none"));
         }
         Ok(())
     }
@@ -540,7 +540,7 @@ fn afplay_player_deletes_its_temp_file() {
 #[test]
 #[ignore = "needs espeak-ng (brew install espeak-ng)"]
 fn token_ids_match_reference_for_corpus() {
-    let espeak = claudible::engine::kokoro::phonemize::find_espeak()
+    let espeak = sezit::engine::kokoro::phonemize::find_espeak()
         .expect("espeak-ng not found; brew install espeak-ng");
     let p = EspeakCli::new(espeak);
     let r = reference();
@@ -563,13 +563,13 @@ fn token_ids_match_reference_for_corpus() {
 }
 
 #[test]
-#[ignore = "needs the real Kokoro model (CLAUDIBLE_TEST_MODEL_DIR, default ~/.claude/kokoro) and espeak-ng"]
+#[ignore = "needs the real Kokoro model (SEZIT_TEST_MODEL_DIR, default ~/.claude/kokoro) and espeak-ng"]
 fn synthesizes_nonempty_24khz_audio() {
-    use claudible::engine::kokoro::infer::OrtSynth;
-    let dir = std::env::var_os("CLAUDIBLE_TEST_MODEL_DIR")
+    use sezit::engine::kokoro::infer::OrtSynth;
+    let dir = std::env::var_os("SEZIT_TEST_MODEL_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap()).join(".claude/kokoro"));
-    let espeak = claudible::engine::kokoro::phonemize::find_espeak().expect("espeak-ng missing");
+    let espeak = sezit::engine::kokoro::phonemize::find_espeak().expect("espeak-ng missing");
     let ph = EspeakCli::new(espeak)
         .phonemize("Hello, this is a test of the Kokoro voice.")
         .unwrap();

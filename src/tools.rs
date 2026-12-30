@@ -1,4 +1,4 @@
-//! Where the outside programs claudible runs come from. Never whatever `PATH`
+//! Where the outside programs sezit runs come from. Never whatever `PATH`
 //! happens to name first: hooks run in the folder and environment of the
 //! project Claude Code is working on.
 use std::ffi::OsStr;
@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 const BREW_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
 
 /// A program that is part of macOS, by its full path. Tests put stand-ins in
-/// the folder named by `CLAUDIBLE_TEST_TOOLS`.
+/// the folder named by `SEZIT_TEST_TOOLS`.
 pub fn system(path: &str) -> PathBuf {
     let path = Path::new(path);
-    std::env::var_os("CLAUDIBLE_TEST_TOOLS")
+    std::env::var_os("SEZIT_TEST_TOOLS")
         .and_then(|dir| Some(Path::new(&dir).join(path.file_name()?)))
         .filter(|p| p.is_file())
         .unwrap_or_else(|| path.to_path_buf())

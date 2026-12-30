@@ -1,9 +1,9 @@
-use claudible::config::{Config, ReadMode};
-use claudible::engine::Engine;
-use claudible::mute::{is_muted, set_muted};
-use claudible::paths::Paths;
-use claudible::speech::{process_start_time, run_hook, stop, PidRecord};
-use claudible::Result;
+use sezit::config::{Config, ReadMode};
+use sezit::engine::Engine;
+use sezit::mute::{is_muted, set_muted};
+use sezit::paths::Paths;
+use sezit::speech::{process_start_time, run_hook, stop, PidRecord};
+use sezit::Result;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 use std::sync::Mutex;
@@ -264,14 +264,14 @@ fn speak_subcommand_detaches_stdio() {
     std::fs::write(&fake, "#!/bin/sh\nsleep 5\n").unwrap();
     std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let input = transcript(&d, "Hello there.");
-    let exe = env!("CARGO_BIN_EXE_claudible");
+    let exe = env!("CARGO_BIN_EXE_sezit");
     let tools = bin;
     let mk = |arg: &str| {
         let mut c = Command::new(exe);
         c.arg(arg)
-            .env("CLAUDIBLE_HOME", d.path())
+            .env("SEZIT_HOME", d.path())
             .env("CLAUDE_HOME", d.path().join(".claude"))
-            .env("CLAUDIBLE_TEST_TOOLS", &tools);
+            .env("SEZIT_TEST_TOOLS", &tools);
         c
     };
     let start = Instant::now();
@@ -328,13 +328,13 @@ fn say_test_writes_pid_record_and_is_stoppable() {
     let d = tempfile::tempdir().unwrap();
     let p = Paths::under(d.path());
     let tools = fake_say_env(&d);
-    let exe = env!("CARGO_BIN_EXE_claudible");
+    let exe = env!("CARGO_BIN_EXE_sezit");
     let mk = |arg: &str| {
         let mut c = Command::new(exe);
         c.arg(arg)
-            .env("CLAUDIBLE_HOME", d.path())
+            .env("SEZIT_HOME", d.path())
             .env("CLAUDE_HOME", d.path().join(".claude"))
-            .env("CLAUDIBLE_TEST_TOOLS", &tools)
+            .env("SEZIT_TEST_TOOLS", &tools)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
@@ -386,7 +386,7 @@ fn state_dir_is_0700_and_files_0600() {
     };
     let input = transcript(&d, "Private words.");
     run_hook(input.as_bytes(), &p, &Config::default(), &probe);
-    claudible::log::log(&p, "probe line");
+    sezit::log::log(&p, "probe line");
     assert_eq!(mode(&p.state_dir), 0o700);
     assert_eq!(mode(&p.last_reply), 0o600);
     assert_eq!(mode(&p.log_file), 0o600);
@@ -414,7 +414,7 @@ fn unremovable_old_pid_file_does_not_abort_speech() {
     std::fs::write(&p.log_file, "").unwrap();
     std::fs::set_permissions(&p.state_dir, std::fs::Permissions::from_mode(0o500)).unwrap();
     let f = Fake::default();
-    let r = claudible::speech::speak_text(&p, &f, "Still spoken.");
+    let r = sezit::speech::speak_text(&p, &f, "Still spoken.");
     std::fs::set_permissions(&p.state_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     r.unwrap();
     assert_eq!(f.calls.lock().unwrap().len(), 1, "speech was aborted");
@@ -574,11 +574,11 @@ fn readings_started_together_leave_one() {
     std::fs::create_dir_all(&p.state_dir).unwrap();
     std::fs::write(&p.last_reply, "A reply.").unwrap();
     let mk = |arg: &str| {
-        let mut c = Command::new(env!("CARGO_BIN_EXE_claudible"));
+        let mut c = Command::new(env!("CARGO_BIN_EXE_sezit"));
         c.arg(arg)
-            .env("CLAUDIBLE_HOME", d.path())
+            .env("SEZIT_HOME", d.path())
             .env("CLAUDE_HOME", d.path().join(".claude"))
-            .env("CLAUDIBLE_TEST_TOOLS", &tools);
+            .env("SEZIT_TEST_TOOLS", &tools);
         c
     };
     let alive = || {
@@ -616,11 +616,11 @@ fn the_reply_reaches_say_through_a_pipe() {
     .unwrap();
     std::fs::create_dir_all(&p.state_dir).unwrap();
     std::fs::write(&p.last_reply, "Private words, [[volm 0]] all of them.").unwrap();
-    let ok = Command::new(env!("CARGO_BIN_EXE_claudible"))
+    let ok = Command::new(env!("CARGO_BIN_EXE_sezit"))
         .arg("repeat")
-        .env("CLAUDIBLE_HOME", d.path())
+        .env("SEZIT_HOME", d.path())
         .env("CLAUDE_HOME", d.path().join(".claude"))
-        .env("CLAUDIBLE_TEST_TOOLS", &tools)
+        .env("SEZIT_TEST_TOOLS", &tools)
         .status()
         .unwrap();
     assert!(ok.success());

@@ -1,7 +1,7 @@
 #![allow(dead_code)]
-use claudible::login_item::LaunchCtl;
-use claudible::prompt::Prompter;
-use claudible::Result;
+use sezit::login_item::LaunchCtl;
+use sezit::prompt::Prompter;
+use sezit::Result;
 use std::cell::RefCell;
 use std::path::Path;
 
@@ -68,10 +68,10 @@ pub struct FailingCtl;
 
 impl LaunchCtl for FailingCtl {
     fn bootstrap(&self, _plist: &Path) -> Result<()> {
-        Err(claudible::ClaudibleError::new(
+        Err(sezit::SezitError::new(
             "Can't start the menu-bar app at login",
             "launchctl: no GUI session",
-            "Log in at the Mac and re-run `claudible setup`",
+            "Log in at the Mac and re-run `sezit setup`",
         ))
     }
     fn bootout(&self, _label: &str) -> Result<()> {
@@ -100,15 +100,15 @@ impl FakeInstaller {
     }
 }
 
-impl claudible::models::ModelInstaller for FakeInstaller {
+impl sezit::models::ModelInstaller for FakeInstaller {
     fn install(
         &self,
-        _paths: &claudible::paths::Paths,
+        _paths: &sezit::paths::Paths,
         progress: &mut dyn FnMut(u64, u64),
     ) -> Result<()> {
         self.calls.set(self.calls.get() + 1);
         if self.fail {
-            return Err(claudible::ClaudibleError::new(
+            return Err(sezit::SezitError::new(
                 "Can't download the Kokoro voice",
                 "no network",
                 "Check your network",
@@ -127,7 +127,7 @@ pub struct FakeSpawner {
     pub calls: RefCell<Vec<(std::path::PathBuf, Vec<String>)>>,
 }
 
-impl claudible::menubar::actions::Spawner for FakeSpawner {
+impl sezit::menubar::actions::Spawner for FakeSpawner {
     fn spawn(&self, bin: &Path, args: &[&str]) -> Result<()> {
         self.calls.borrow_mut().push((
             bin.to_path_buf(),
@@ -143,7 +143,7 @@ pub struct FakeNotifier {
     pub calls: RefCell<Vec<(String, String)>>,
 }
 
-impl claudible::notify::Notifier for FakeNotifier {
+impl sezit::notify::Notifier for FakeNotifier {
     fn notify(&self, title: &str, body: &str) {
         self.calls
             .borrow_mut()

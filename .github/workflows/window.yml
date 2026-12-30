@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ship]
+        part: [panes, voice, app, ship]
     runs-on: macos-15
     timeout-minutes: 30
     steps:

@@ -1,6 +1,6 @@
 //! Writes the app's icon as the PNG files that macOS's `iconutil` takes.
 //! Used by packaging/app.sh: `cargo run --example iconset -- <folder>.iconset`
-use claudible::menubar::icon::tile_rgba;
+use sezit::menubar::icon::tile_rgba;
 use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

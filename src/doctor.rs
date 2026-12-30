@@ -34,7 +34,7 @@ fn writable_or_creatable(path: &Path) -> bool {
     unsafe { libc::access(c.as_ptr(), libc::W_OK) == 0 }
 }
 
-/// Events (Stop/UserPromptSubmit) that already carry a claudible hook.
+/// Events (Stop/UserPromptSubmit) that already carry a sezit hook.
 fn our_events(settings: &Path) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(settings) else {
         return Vec::new();
@@ -76,7 +76,7 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
     out.push(check(
         "Supported platform (Apple Silicon Mac)",
         setup::is_supported_platform(),
-        "claudible v0.1 supports Apple Silicon Macs only; the system voice may still work elsewhere",
+        "sezit v0.1 supports Apple Silicon Macs only; the system voice may still work elsewhere",
     ));
 
     let scan = hooks::find_foreign_speakers(&paths.claude_settings);
@@ -96,7 +96,7 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
         let ok = events.iter().any(|e| e == event);
         let fix = broken
             .clone()
-            .unwrap_or_else(|| "Run `claudible setup`".to_string());
+            .unwrap_or_else(|| "Run `sezit setup`".to_string());
         out.push(check(label, ok, &fix));
     }
 
@@ -108,7 +108,7 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
         out.push(check(
             &format!("Hooks run a program that is gone ({})", gone.display()),
             false,
-            "Run `claudible setup` to point them to this copy",
+            "Run `sezit setup` to point them to this copy",
         ));
     }
 
@@ -140,13 +140,21 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
         Ok(refs) => out.push(check(
             "No other speakers that would double-read",
             refs.is_empty(),
-            "Run `claudible setup` and accept the removal of the other speaker hooks",
+            "Run `sezit setup` and accept the removal of the other speaker hooks",
         )),
         Err(_) => out.push(check(
             "No other speakers that would double-read",
             false,
             broken.as_deref().unwrap_or(""),
         )),
+    }
+
+    if crate::migrate::is_needed(paths) {
+        out.push(check(
+            "Moved over from Claudible, Sezit's old name",
+            false,
+            "Run `sezit setup`: it moves your settings, voices and hooks",
+        ));
     }
 
     let config = Config::load(paths);
@@ -163,7 +171,7 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
             out.push(check(
                 &format!("System voice \"{v}\" installed"),
                 false,
-                "Pick another under Voice in the menu, or run `claudible voices`",
+                "Pick another under Voice in the menu, or run `sezit voices`",
             ));
         }
     }
@@ -177,13 +185,13 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
         out.push(check(
             "Kokoro model installed",
             crate::models::is_installed(paths),
-            "run: claudible kokoro install",
+            "run: sezit kokoro install",
         ));
     }
 
     if crate::mute::is_muted(paths) {
         out.push(Check {
-            name: "Muted: replies are not read; `claudible unmute` (informational)".to_string(),
+            name: "Muted: replies are not read; `sezit unmute` (informational)".to_string(),
             ok: true,
             fix: None,
         });
