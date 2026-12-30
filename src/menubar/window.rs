@@ -1317,6 +1317,7 @@ pub fn ask_to_move() {
     };
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    app.finishLaunching(); // no event loop does it here, and without it nothing can come to the front
     use_app_icon(mtm);
     let alert = NSAlert::new(mtm);
     alert.setMessageText(&NSString::from_str(&format!(
