@@ -1,0 +1,20 @@
+# Answers sezit's questions the way a person at a terminal would.
+set timeout 240
+set done {}
+proc once {k} { global done env; if {[lsearch $done $k] < 0 && [info exists env($k)]} { lappend done $k; sleep 0.6; send -- [subst $env($k)] } }
+spawn -noecho {*}$argv
+expect {
+  "Which voice do you want" { once VOICE; exp_continue }
+  "with Homebrew now" { once ESPEAK; exp_continue }
+  "Download the Kokoro voice now" { once MODEL; exp_continue }
+  "Save a Markdown transcript" { once SAVE; exp_continue }
+  "at login?" { once LOGIN; exp_continue }
+  "Have Homebrew" { once ESPEAK; exp_continue }
+  "Connect Claude Code to this copy" { once HOOKS; exp_continue }
+  "Reset the settings that" { once RESET; exp_continue }
+  "Download the natural voices" { once MODEL; exp_continue }
+  timeout { puts "== nobody answered" }
+  eof {}
+}
+lassign [wait] a b c d
+exit $d

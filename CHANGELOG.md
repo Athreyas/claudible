@@ -4,11 +4,22 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.2.0] - 2026-12-30
 
-First full release: `cargo install sezit`, with no version to type.
+First full release: `cargo install sezit`, with no version to type. 0.1.0 was never published: everything planned for it is here.
 
-**Claudible is now called Sezit**, because the old name leaned too close to Claude's own. It's the same project, and the version numbers carry on. The release candidates below were published as `claudible`, and they keep that name here.
+**Claudible is now called Sezit** (SEZ-it, just like "says it"), because the old name leaned too close to Claude's own. It's the same project, and the version numbers carry on. The release candidates below were published as `claudible`, and they keep that name here.
+
+### Added
+
+- A settings window, opened with Settings… in the menu. It is a native Mac window with five panes (General, Voice, Reading, Shortcuts and Updates) and covers every setting. It follows changes made in the menu or a terminal.
+- In that window: hear any voice before you choose it, and change a keyboard shortcut by pressing the new keys. Keys that are already taken or that would get in the way of typing are refused, with the reason.
+- Also there, without a terminal: connect Claude Code, check for problems and fix them, check for updates, and uninstall.
+- General says whether the last reply was read aloud, and if not, why: muted, hooks switched off, blocked by your organization, or nothing from Claude Code yet.
+- Voice always shows espeak-ng, which the natural voices need: whether it's installed, by whom, and whether it works, with a button to have Homebrew install or repair it.
+- Sezit as a Mac app, which you build from the repository with `packaging/app.sh --install`. It opens like any other app, and one button moves everything over from Claudible. There is no ready-made download yet.
+- The app and the copy from cargo can take over from each other: hooks and the login item follow the one connected last. `docs/guide.md` says which to pick.
+- The app follows `CLAUDE_CONFIG_DIR` from your shell, so it connects the settings folder that Claude Code uses. The login item keeps it too.
 
 ### Changed
 
@@ -19,11 +30,20 @@ First full release: `cargo install sezit`, with no version to type.
 - One Voice list instead of separate Voice and Engine submenus. Choosing a voice switches to its engine, and Play Sample is in the same place.
 - Kokoro is switched on when its download finishes, not before, so a failed download leaves your voice alone.
 - A new, much shorter README, which says who Sezit is for now that Claude Code has voice calls of its own on some plans. The details moved to `docs/guide.md`, and the prompts for Claude Code to `docs/claude-prompts.md`.
+- The natural voices appear in the menu only once espeak-ng, which they need, is there and works. Until then the menu offers to install it, whichever voice you use. A natural voice you had chosen is kept for when it's back.
+- Setup and the About window tell you how to say the name: SEZ-it, just like "says it". `sezit say-test` and Play Sample say it that way too.
 - `sezit` on its own prints the help, and says to run `sezit setup` if you haven't yet. It used to print nothing.
 
 ### Fixed
 
+- `sezit doctor` says why replies are quiet: what became of the last one, a Mac whose sound is off, and settings of yours or your organization's that keep Claude Code from running hooks.
+- Saving a transcript no longer holds up the reading. macOS can ask before the first file goes into Documents, and nothing was read until someone answered.
+- espeak-ng is tried, not only looked for. A broken one made Kokoro fall back or fail with no reason shown; now the first copy that works is used, wherever Homebrew, MacPorts or `PATH` keeps it, and setup, the menu and `sezit doctor` offer to install or repair it. If Homebrew is missing too, they say so.
+- `sezit doctor` offers to fix what it finds, asking before each step.
+- `sezit setup` puts right a settings file that an older version or an edit by hand left unreadable, or that names a voice that isn't there. It used to stop with an error. The other settings stay, and the old file is kept beside it.
+- An update check for a package that isn't published yet is no longer logged as a failure every 15 minutes.
 - The open menu no longer closes by itself when something changes, such as the download percentage.
+- The menu no longer goes on showing "Unmute" after a mute that a terminal took back within a second.
 - `sezit upgrade` restarts the menu-bar app. The release candidates said so, but left the old version running.
 - Turning off Open at Login in the menu no longer quits the app and leaves the setting on.
 - Short Summary no longer reads code aloud, and counts sentences after leaving code, commands and tables out.
@@ -45,6 +65,7 @@ First full release: `cargo install sezit`, with no version to type.
 - Replies reach `say` through a pipe instead of its arguments, which other accounts on the same Mac could see while it spoke. Speech commands (`[[...]]`) in a reply are read as text.
 - `sezit kokoro install --from` checks the copy it installs, not the original.
 - Log files made by the menu-bar app are readable by you only, like the rest.
+- The libraries it's built from are current. The one that opens the Kokoro voices file moved to a version without the known problems of the old one. Sezit used none of the parts they were in.
 
 ## [0.1.0-rc.4] - 2026-12-15
 

@@ -170,6 +170,36 @@ fn parse_bool(key: &str, value: &str) -> Result<bool> {
     }
 }
 
+/// The settings in `text` that can be read, each on its own.
+fn keep_usable(text: &str, dropped: &mut Vec<String>) -> toml::Table {
+    let mut kept = toml::Table::new();
+    // Every setting is one line, so a line that can't be read costs only itself.
+    let whole = text.parse::<toml::Table>();
+    let entries: Vec<(String, toml::Value)> = match whole {
+        Ok(t) => t.into_iter().collect(),
+        Err(_) => text
+            .lines()
+            .filter_map(|l| match l.parse::<toml::Table>() {
+                Ok(t) => Some(t),
+                Err(_) => {
+                    dropped.push(format!("a line that can't be read: {}", l.trim()));
+                    None
+                }
+            })
+            .flatten()
+            .collect(),
+    };
+    for (key, value) in entries {
+        let alone = toml::Table::from_iter([(key.clone(), value.clone())]);
+        if toml::Value::Table(alone).try_into::<Config>().is_ok() {
+            kept.insert(key, value);
+        } else {
+            dropped.push(format!("{key} can't be {value}"));
+        }
+    }
+    kept
+}
+
 impl Config {
     /// The defaults, with `archive_dir` under `paths.home`.
     pub fn defaults_for(paths: &Paths) -> Config {
@@ -219,6 +249,46 @@ impl Config {
             cfg.archive_dir = default_archive_dir(paths);
         }
         Ok(cfg)
+    }
+
+    /// Put right what an older version or an edit by hand left in the settings
+    /// file: values that can't be used go back to their defaults, one by one,
+    /// and the rest stays. Returns what was changed, for telling the person.
+    pub fn repair(paths: &Paths) -> Result<Vec<String>> {
+        let mut changed = Vec::new();
+        let mut cfg = match Config::load(paths) {
+            Ok(cfg) => cfg,
+            Err(broken) => {
+                let text = std::fs::read_to_string(&paths.config_file).map_err(|_| broken)?;
+                let kept = keep_usable(&text, &mut changed);
+                let mut cfg: Config = toml::Value::Table(kept).try_into().unwrap_or_default();
+                if !cfg.archive_dir.is_absolute() {
+                    cfg.archive_dir = default_archive_dir(paths);
+                }
+                // The one thing here that can't be worked out again.
+                let copy = paths.config_file.with_extension("toml.broken");
+                let _ = crate::fsutil::write_atomic(&copy, text.as_bytes(), 0o600);
+                cfg
+            }
+        };
+        if let Some(v) = &cfg.voice {
+            if !crate::menubar::voices::say_voice_exists(v) {
+                changed.push(format!("the system voice \"{v}\" is not on this Mac"));
+                cfg.voice = None;
+            }
+        }
+        let natural = crate::menubar::voices::kokoro_voices(paths, true);
+        if !natural.is_empty() && !natural.contains(&cfg.kokoro_voice) {
+            changed.push(format!(
+                "there is no natural voice \"{}\"",
+                cfg.kokoro_voice
+            ));
+            cfg.kokoro_voice = Config::default().kokoro_voice;
+        }
+        if !changed.is_empty() {
+            cfg.save(paths)?;
+        }
+        Ok(changed)
     }
 
     pub fn save(&self, paths: &Paths) -> Result<()> {

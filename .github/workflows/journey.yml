@@ -1,0 +1,54 @@
+name: Journey
+on:
+  push:
+    branches: [menu-preview]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ${{ runner.temp }}/t
+          key: journey-${{ github.sha }}
+          restore-keys: journey-
+      - run: |
+          export CARGO_TARGET_DIR=$RUNNER_TEMP/t; mkdir out
+          cargo publish --dry-run --locked; cargo package --locked --no-verify; mkdir $RUNNER_TEMP/crate; tar xzf $CARGO_TARGET_DIR/package/sezit-0.2.0.crate -C $RUNNER_TEMP/crate; cp $CARGO_TARGET_DIR/package/sezit-0.2.0.crate out/; ls -l out; shasum -a 256 out/*.crate; tar tzf out/*.crate | head -80
+          find $RUNNER_TEMP/crate -type f -exec touch {} +  # packed files carry a fixed date, so a cached build would look current
+          cargo install --path $RUNNER_TEMP/crate/sezit-0.2.0 --locked && cp ~/.cargo/bin/sezit out/new
+          cargo install claudible --version 0.1.0-rc.4 --root $RUNNER_TEMP/old && cp $RUNNER_TEMP/old/bin/claudible out/rc4
+          out/new --version; out/rc4 --version
+          tar cf bins.tar out
+      - uses: actions/upload-artifact@v4
+        with: {name: bins, path: bins.tar}
+  journey:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [move, desk, hooks, kokoro, upgrade]
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@v4
+        with: {name: bins}
+      - run: tar xf bins.tar && bash .github/journey.sh ${{ matrix.part }}
+  crate:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@v4
+        with: {name: bins}
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: tar xf bins.tar && LIMIT=1500 bash .github/journey.sh crate

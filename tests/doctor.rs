@@ -85,6 +85,7 @@ fn uninstall_removes_hooks_login_item_state() {
         archive.join("abc.json"),
         archive.join("abc.json.corrupt"),
         sezit::log::old_log(&p),
+        p.config_file.with_extension("toml.broken"),
     ] {
         fs::write(f, b"").unwrap();
     }
@@ -95,6 +96,7 @@ fn uninstall_removes_hooks_login_item_state() {
     assert!(!t.contains("sezit"));
     assert!(!sezit::login_item::is_enabled(&p.launch_agents));
     assert!(!p.config_file.exists() && !p.mute_flag.exists());
+    assert!(!p.config_file.parent().unwrap().exists());
     assert!(!p.log_file.exists() && !p.last_reply.exists());
     assert!(p.models_dir.join("kokoro.onnx").exists());
     assert!(!sezit::log::old_log(&p).exists());

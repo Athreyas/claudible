@@ -17,6 +17,8 @@ pub enum InstallKind {
     /// `cargo install`: the binary is in this cargo `bin` directory.
     Cargo(PathBuf),
     Homebrew,
+    /// Inside a Mac app.
+    App,
     /// Built by hand or copied somewhere else.
     Other,
 }
@@ -25,11 +27,69 @@ pub fn install_kind(exe: &Path, cargo_home: &Path) -> InstallKind {
     if exe.components().any(|c| c.as_os_str() == "Cellar") {
         return InstallKind::Homebrew;
     }
+    if crate::bundle::app_of(exe).is_some() {
+        return InstallKind::App;
+    }
     let bin = cargo_home.join("bin");
     if exe.parent() == Some(bin.as_path()) {
         return InstallKind::Cargo(cargo_home.to_path_buf());
     }
     InstallKind::Other
+}
+
+/// How a copy gets a new version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Renewal {
+    /// It upgrades itself.
+    Itself,
+    /// From the download page.
+    Download,
+    /// What the person has to do.
+    ByHand(&'static str),
+}
+
+impl InstallKind {
+    /// `download`: the new version has a Mac app to download (`has_download`).
+    pub fn renewal(&self, download: bool) -> Renewal {
+        match self {
+            InstallKind::Cargo(_) => Renewal::Itself,
+            InstallKind::App if download => Renewal::Download,
+            InstallKind::App => Renewal::ByHand("In the folder you built it from, run `git pull`, then `packaging/app.sh --install`."),
+            InstallKind::Homebrew => Renewal::ByHand("Run `brew upgrade sezit` in Terminal."),
+            InstallKind::Other => Renewal::ByHand("Install it the way this copy was installed."),
+        }
+    }
+}
+
+/// Where the app is downloaded from.
+pub const DOWNLOADS: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
+
+/// Whether `version` has a Mac app to download. Not every release does: it
+/// takes Apple's certificate to make one that opens on another Mac. Asks GitHub,
+/// so only the Mac app does this, once there is a newer version.
+pub fn has_download(version: &Version) -> bool {
+    exists_at(&format!(
+        concat!(
+            env!("CARGO_PKG_REPOSITORY"),
+            "/releases/download/v{v}/Sezit-{v}.dmg"
+        ),
+        v = version
+    ))
+}
+
+/// Whether there is something at `url`. If it can't be asked, there isn't.
+pub fn exists_at(url: &str) -> bool {
+    ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .head(url)
+        .call()
+        .is_ok()
+}
+
+/// How the running program was installed.
+pub fn this_install() -> InstallKind {
+    install_kind(crate::bundle::this_program(), &cargo_home())
 }
 
 /// `CARGO_HOME`, else `~/.cargo` (the real home: cargo ignores SEZIT_HOME).
@@ -80,12 +140,17 @@ fn net_err(e: impl std::fmt::Display) -> SezitError {
 
 /// Ask crates.io for the latest versions.
 pub fn fetch_versions() -> Result<(Option<String>, Option<String>)> {
+    versions_at(CRATE_URL)
+}
+
+/// `fetch_versions` from another address, for tests.
+pub fn versions_at(url: &str) -> Result<(Option<String>, Option<String>)> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(20))
         .build();
     let body = agent
-        .get(CRATE_URL)
+        .get(url)
         // crates.io asks automated clients to identify themselves.
         .set(
             "User-Agent",
@@ -95,10 +160,13 @@ pub fn fetch_versions() -> Result<(Option<String>, Option<String>)> {
                 " (+https://github.com/Athreyas/sezit)"
             ),
         )
-        .call()
-        .map_err(net_err)?
-        .into_string()
-        .map_err(net_err)?;
+        .call();
+    let body = match body {
+        // Nothing is published under this name yet, so nothing is newer.
+        Err(ureq::Error::Status(404, _)) => return Ok((None, None)),
+        reply => reply.map_err(net_err)?,
+    };
+    let body = body.into_string().map_err(net_err)?;
     parse_versions(&body).ok_or_else(|| net_err("unexpected reply from crates.io"))
 }
 
@@ -322,6 +390,10 @@ mod tests {
         assert_eq!(
             install_kind(Path::new("/Users/a/src/sezit/target/release/sezit"), home),
             InstallKind::Other
+        );
+        assert_eq!(
+            install_kind(Path::new("/Applications/X.app/Contents/MacOS/sezit"), home),
+            InstallKind::App
         );
     }
 

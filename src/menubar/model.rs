@@ -1,10 +1,59 @@
 //! Pure menu model: what the menu looks like for a given state. No UI types.
-use super::actions::{Action, DownloadStatus, JobStatus};
+use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
 use super::voices::{kokoro_label, kokoro_split, VoiceCache, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
+use crate::engine::kokoro::phonemize::{espeak, Espeak};
+use crate::heard::{self, Heard};
+use crate::helper::{self, Source};
+use crate::hooks::{self, Blocked};
 use crate::paths::Paths;
 use crate::shortcuts::Shortcuts;
+use crate::upgrade::Renewal;
 use crate::{login_item, models, mute};
+use std::path::{Path, PathBuf};
+
+/// Whose hooks Claude Code runs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Connection {
+    None,
+    /// Claudible's: this app under its old name.
+    OldName,
+    /// Another copy's, such as one from cargo beside the Mac app.
+    Elsewhere,
+    /// A copy that is no longer there.
+    Gone,
+    Here,
+}
+
+impl Connection {
+    fn load(paths: &Paths) -> Connection {
+        if crate::hooks::has_old_hooks(&paths.claude_settings) {
+            return Connection::OldName;
+        }
+        if !crate::doctor::connected(&paths.claude_settings) {
+            return Connection::None;
+        }
+        let here = crate::bundle::this_program();
+        let theirs = crate::hooks::our_programs(&paths.claude_settings);
+        if theirs.iter().all(|p| p == here) {
+            Connection::Here
+        } else if theirs.iter().any(|p| p.is_absolute() && !p.exists()) {
+            Connection::Gone
+        } else {
+            Connection::Elsewhere
+        }
+    }
+}
+
+fn blocked(paths: &Paths) -> Option<Blocked> {
+    // A profile takes a program to read, so only once.
+    static PROFILE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    hooks::blocked(&paths.claude_settings, Path::new(hooks::MANAGED_DIR)).or_else(|| {
+        PROFILE
+            .get_or_init(hooks::blocked_by_profile)
+            .then_some(Blocked::Organization)
+    })
+}
 
 /// Everything the menu depends on. Compared to avoid needless updates.
 #[derive(Clone, PartialEq, Debug)]
@@ -29,12 +78,36 @@ pub struct MenuState {
     pub last_reply_exists: bool,
     pub shortcuts: Shortcuts,
     pub download: DownloadStatus,
-    /// Kokoro is the engine but espeak-ng is not installed.
+    /// No espeak-ng works, so the natural voices can't be used.
     pub espeak_missing: bool,
+    /// There is one, but it is broken.
+    pub espeak_broken: bool,
+    /// Homebrew, which installs it, isn't here either.
+    pub no_brew: bool,
     pub espeak_job: JobStatus,
+    /// Who installed the one that is there, working or not.
+    pub espeak_from: Option<Source>,
+    /// Why it doesn't work.
+    pub espeak_why: Option<String>,
+    /// How the last install or repair from here went.
+    pub espeak_last: Option<helper::Last>,
     /// A newer version found by the update check.
     pub update: Option<String>,
     pub upgrade_job: JobStatus,
+    // The rest is shown only in the settings window.
+    pub summary_sentences: u8,
+    pub archive_dir: PathBuf,
+    pub check_updates: bool,
+    pub update_check: UpdateCheck,
+    pub connection: Connection,
+    /// What keeps Claude Code from running the hooks, if anything.
+    pub blocked: Option<Blocked>,
+    /// What became of the last reply.
+    pub heard: Option<Heard>,
+    /// When the last reply arrived, also at a copy too old to note the above.
+    pub last_reply_at: Option<u64>,
+    pub renewal: Renewal,
+    pub health: Health,
 }
 
 impl Default for MenuState {
@@ -57,9 +130,24 @@ impl Default for MenuState {
             shortcuts: Shortcuts::default(),
             download: DownloadStatus::Idle,
             espeak_missing: false,
+            espeak_broken: false,
+            no_brew: false,
             espeak_job: JobStatus::Idle,
+            espeak_from: None,
+            espeak_why: None,
+            espeak_last: None,
             update: None,
             upgrade_job: JobStatus::Idle,
+            summary_sentences: 3,
+            archive_dir: PathBuf::new(),
+            check_updates: true,
+            update_check: UpdateCheck::Never,
+            connection: Connection::Here,
+            blocked: None,
+            heard: None,
+            last_reply_at: None,
+            renewal: Renewal::Itself,
+            health: Health::Unknown,
         }
     }
 }
@@ -75,6 +163,8 @@ impl MenuState {
     pub fn load_cached(paths: &Paths, cache: &mut VoiceCache) -> MenuState {
         let cfg = Config::load(paths).unwrap_or_else(|_| Config::defaults_for(paths));
         let model_installed = models::is_installed(paths);
+        let espeak = espeak();
+        let espeak_missing = !matches!(espeak, Espeak::Ready(_));
         MenuState {
             muted: mute::is_muted(paths),
             speaking: crate::speech::is_speaking(paths),
@@ -96,17 +186,42 @@ impl MenuState {
                 &cfg.shortcut_mute,
             ),
             download: super::actions::download_status(),
-            espeak_missing: cfg.engine == EngineKind::Kokoro && !crate::deps::espeak_installed(),
+            espeak_missing,
+            espeak_broken: matches!(espeak, Espeak::Broken(..)),
+            no_brew: espeak_missing && crate::deps::find_brew().is_none(),
             espeak_job: super::actions::espeak_job(),
+            espeak_from: match &espeak {
+                Espeak::Ready(bin) | Espeak::Broken(bin, _) => Some(Source::of(bin)),
+                Espeak::Missing => None,
+            },
+            espeak_why: match &espeak {
+                Espeak::Broken(_, why) => Some(why.clone()),
+                _ => None,
+            },
+            espeak_last: helper::last(paths),
             update: super::actions::update_available(),
             upgrade_job: super::actions::upgrade_job(),
+            summary_sentences: cfg.summary_sentences,
+            archive_dir: cfg.archive_dir.clone(),
+            check_updates: cfg.check_updates,
+            update_check: super::actions::update_check(),
+            connection: Connection::load(paths),
+            blocked: blocked(paths),
+            heard: heard::last(paths),
+            last_reply_at: std::fs::metadata(&paths.last_reply)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs()),
+            renewal: crate::upgrade::this_install().renewal(super::actions::app_download()),
+            health: super::actions::health(),
         }
     }
 
     /// The engine a reply is spoken with now: without its model, Kokoro
     /// falls back to the system voice.
-    fn speaking_engine(&self) -> EngineKind {
-        if self.model_installed {
+    pub fn speaking_engine(&self) -> EngineKind {
+        if self.model_installed && !self.espeak_missing {
             self.engine
         } else {
             EngineKind::Say
@@ -243,6 +358,10 @@ fn header(label: &str) -> Item {
 /// The update row at the top of the menu, when a newer version exists.
 fn update_item(s: &MenuState) -> Option<Item> {
     let v = s.update.as_ref()?;
+    if s.renewal != Renewal::Itself {
+        // Settings says how, under Updates.
+        return Some(entry(&format!("Sezit {v} Is Available"), Action::Settings).into());
+    }
     let row = |label: &str| entry(label, Action::Upgrade);
     Some(
         match &s.upgrade_job {
@@ -272,8 +391,13 @@ fn espeak_item(s: &MenuState) -> Item {
     let row = |label: &str| entry(label, Action::InstallEspeak);
     match &s.espeak_job {
         JobStatus::Running => row("Installing espeak-ng\u{2026}").enabled(false),
+        _ if s.no_brew => entry(
+            "Get Homebrew to Install espeak-ng\u{2026}",
+            Action::GetHomebrew,
+        ),
         JobStatus::Failed(_) => row("Install Failed \u{2013} Try Again"),
-        JobStatus::Idle => row("Install espeak-ng for These Voices"),
+        JobStatus::Idle if s.espeak_broken => row("Repair espeak-ng for Natural Voices"),
+        JobStatus::Idle => row("Install espeak-ng for Natural Voices"),
     }
     .into()
 }
@@ -307,10 +431,16 @@ fn voice_group(
 fn voice_items(s: &MenuState) -> Vec<Item> {
     let engine = s.speaking_engine();
     let mut items = vec![header("Natural Voices (Kokoro)")];
-    if s.model_installed {
-        if s.espeak_missing {
-            items.push(espeak_item(s));
+    if s.espeak_missing {
+        // Voices that can't speak aren't offered, only what they need.
+        items.push(espeak_item(s));
+        if s.engine == EngineKind::Kokoro {
+            items.push(header(&format!(
+                "{} Is Still Your Choice",
+                kokoro_label(&s.kokoro_voice)
+            )));
         }
+    } else if s.model_installed {
         let (rec, rest) = kokoro_split(&s.kokoro_voices);
         items.extend(voice_group(
             rec,
@@ -386,9 +516,7 @@ fn read_items(s: &MenuState) -> Vec<Item> {
 fn tooltip(s: &MenuState) -> String {
     let voice = match s.engine {
         EngineKind::Say => "system voice",
-        EngineKind::Kokoro if s.model_installed && s.espeak_missing => {
-            "Kokoro needs espeak-ng, using the system voice"
-        }
+        EngineKind::Kokoro if s.espeak_missing => "Kokoro needs espeak-ng, using the system voice",
         EngineKind::Kokoro if s.model_installed => "Kokoro voice",
         EngineKind::Kokoro => match &s.download {
             DownloadStatus::Running(_) => "downloading Kokoro, using the system voice meanwhile",
@@ -427,6 +555,9 @@ pub fn build(s: &MenuState) -> MenuModel {
         check("Save Transcripts", s.archive_enabled, Action::ToggleArchive),
         check("Open at Login", s.login_enabled, Action::ToggleLoginItem),
         Item::Separator,
+        entry("Settings\u{2026}", Action::Settings)
+            .shortcut(&Some("cmd+,".to_string()))
+            .into(),
         entry("Check for Problems", Action::RunDoctor).into(),
         entry("About Sezit", Action::About).into(),
         entry("Quit Sezit", Action::Quit)

@@ -2,7 +2,7 @@ mod common;
 use common::{FakeInstaller, FakeNotifier, FakeSpawner};
 use sezit::config::{Config, EngineKind, ReadMode, Speed};
 use sezit::menubar::actions::{
-    apply, download_status, run, Action, ActionCtx, DownloadStatus, Outcome,
+    apply, download_status, health, run, Action, ActionCtx, DownloadStatus, Health, Outcome,
 };
 use sezit::menubar::lock::{acquire, is_held};
 use sezit::mute::is_muted;
@@ -100,6 +100,55 @@ fn apply_set_speed_persists_config() {
     r.apply(Action::SetVoice(EngineKind::Say, "System Default".into()))
         .unwrap();
     assert_eq!(Config::load(&r.p).unwrap().voice, None);
+}
+
+#[test]
+fn the_window_plays_a_voice_without_choosing_it() {
+    let r = Rig::new();
+    r.apply(Action::PlayVoice("Daniel".into())).unwrap();
+    assert_eq!(
+        r.sp.calls.borrow()[0].1,
+        vec!["say-test", "--voice", "Daniel"]
+    );
+    assert_eq!(Config::load(&r.p).unwrap().voice, None);
+}
+
+#[test]
+fn the_window_sets_what_the_command_line_sets() {
+    let r = Rig::new();
+    for (key, value) in [
+        ("summary_sentences", "7"),
+        ("check_updates", "false"),
+        ("archive_dir", "/tmp/notes"),
+        ("shortcut_mute", "shift+cmd+k"),
+        ("shortcut_repeat", "off"),
+    ] {
+        r.apply(Action::Set(key, value.into())).unwrap();
+        assert_eq!(Config::load(&r.p).unwrap().get(key).as_deref(), Some(value));
+    }
+    // Refused, and nothing changes.
+    assert!(r
+        .apply(Action::Set("shortcut_stop", "shift+cmd+k".into()))
+        .is_err());
+    r.apply(Action::ResetShortcuts).unwrap();
+    let c = Config::load(&r.p).unwrap();
+    let d = Config::default();
+    assert_eq!(c.shortcut_stop, d.shortcut_stop);
+    assert_eq!(c.shortcut_repeat, d.shortcut_repeat);
+    assert_eq!(c.shortcut_mute, d.shortcut_mute);
+    assert_eq!(c.summary_sentences, 7);
+}
+
+#[test]
+fn connecting_adds_the_hooks_and_the_health_check_sees_them() {
+    use sezit::doctor::connected;
+    let r = Rig::new();
+    assert!(!connected(&r.p.claude_settings));
+    r.apply(Action::CheckHealth).unwrap();
+    assert!(matches!(health(), Health::Bad(first, ..) if first.contains("hook")));
+    r.apply(Action::Connect).unwrap();
+    assert!(connected(&r.p.claude_settings));
+    assert_eq!(health(), Health::Unknown);
 }
 
 #[test]

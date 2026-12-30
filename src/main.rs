@@ -2,6 +2,7 @@ use clap::{Parser, Subcommand};
 use sezit::config::{Config, EngineKind};
 use sezit::engine::select_engine;
 use sezit::menubar::voices::{self, SYSTEM_DEFAULT};
+use sezit::menubar::Start;
 use sezit::mute::{is_muted, set_muted};
 use sezit::paths::Paths;
 use sezit::speech::{run_hook, stop};
@@ -148,6 +149,9 @@ fn config_cmd(paths: &Paths, action: Option<ConfigCmd>) -> sezit::Result<()> {
                 }
             }
             cfg.save(paths)?;
+            if key == "engine" || key == "kokoro_voice" {
+                hint(&cfg, paths);
+            }
         }
     }
     Ok(())
@@ -168,6 +172,15 @@ fn current_bin() -> sezit::Result<std::path::PathBuf> {
     Ok(sezit::setup::stable_bin_path(&exe))
 }
 
+/// How the Mac app gets `newer`.
+fn app_upgrade(newer: &semver::Version) -> String {
+    use sezit::upgrade::{self, InstallKind, Renewal};
+    match InstallKind::App.renewal(upgrade::has_download(newer)) {
+        Renewal::ByHand(how) => how.to_string(),
+        _ => format!("Download it from {}", upgrade::DOWNLOADS),
+    }
+}
+
 fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
     use sezit::upgrade::{self, InstallKind, Restart};
     let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("own version is semver");
@@ -185,6 +198,7 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
     if check {
         match kind {
             InstallKind::Homebrew => println!("Upgrade with: brew upgrade sezit"),
+            InstallKind::App => println!("{}", app_upgrade(&newer)),
             _ => println!("Upgrade with: sezit upgrade"),
         }
         return Ok(());
@@ -195,6 +209,13 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
                 "This copy can't upgrade itself",
                 "it came from Homebrew",
                 "Run: brew upgrade sezit",
+            ))
+        }
+        InstallKind::App => {
+            return Err(sezit::SezitError::new(
+                "The app can't upgrade itself yet",
+                format!("{} is part of a Mac app", bin.display()),
+                app_upgrade(&newer),
             ))
         }
         InstallKind::Other => {
@@ -219,20 +240,47 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
     println!(
         "Upgraded to sezit {newer}. Hooks and settings are unchanged; run `sezit doctor` to check."
     );
+    if let Ok(cfg) = Config::load(paths) {
+        hint(&cfg, paths);
+    }
     Ok(())
 }
 
 fn doctor_cmd(paths: &Paths) {
-    let checks = sezit::doctor::doctor(paths);
-    let mut failed = false;
-    for c in &checks {
-        println!("{} {}", if c.ok { "\u{2713}" } else { "\u{2717}" }, c.name);
-        if let Some(fix) = &c.fix {
-            println!("    Fix: {fix}");
-            failed = true;
+    use sezit::doctor::{doctor, Check};
+    use std::io::IsTerminal;
+    fn show(checks: &[Check]) -> bool {
+        for c in checks {
+            println!("{} {}", if c.ok { "\u{2713}" } else { "\u{2717}" }, c.name);
+            if let Some(fix) = &c.fix {
+                println!("    Fix: {fix}");
+            }
+        }
+        checks.iter().all(|c| c.fix.is_none())
+    }
+    let mut checks = doctor(paths);
+    let mut good = show(&checks);
+    let mut repairs: Vec<_> = checks.iter().filter_map(|c| c.repair).collect();
+    repairs.dedup();
+    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        let mut done = false;
+        for r in repairs {
+            use sezit::prompt::Prompter;
+            if !sezit::prompt::TtyPrompter.confirm(r.question(), true) {
+                continue;
+            }
+            match current_bin().and_then(|bin| r.run(paths, &bin, &sezit::models::RealInstaller)) {
+                Ok(()) => done = true,
+                Err(e) => eprintln!("{e}"),
+            }
+        }
+        if done {
+            println!("\nChecking again:");
+            checks = doctor(paths);
+            good = show(&checks);
         }
     }
-    if failed {
+    if !good {
         std::process::exit(1);
     }
 }
@@ -300,6 +348,13 @@ fn repeat(paths: &Paths) {
     speak_detached(paths, &config_or_defaults(paths), &text, "repeat");
 }
 
+/// Say what the chosen voice still needs, so that a plain voice is no surprise.
+fn hint(cfg: &Config, paths: &Paths) {
+    if let Some(needs) = sezit::deps::natural_voice_needs(cfg, paths) {
+        eprintln!("{needs}");
+    }
+}
+
 fn say_test(paths: &Paths, voice: Option<String>) {
     let mut cfg = config_or_defaults(paths);
     if let Some(v) = voice {
@@ -314,7 +369,9 @@ fn say_test(paths: &Paths, voice: Option<String>) {
             EngineKind::Kokoro => cfg.kokoro_voice = v,
         }
     }
-    speak_detached(paths, &cfg, "This is sezit speaking.", "say-test");
+    hint(&cfg, paths);
+    // Spelled the way the name is said: voices make other things of "Sezit".
+    speak_detached(paths, &cfg, "This is says it, speaking.", "say-test");
 }
 
 fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
@@ -343,6 +400,11 @@ fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
             println!("Better system voices (Premium/Enhanced): System Settings > Accessibility > Spoken Content > System voice > Manage Voices.");
             "voice"
         }
+        EngineKind::Kokoro if !sezit::deps::espeak_installed() => {
+            println!("The natural voices need espeak-ng, which is missing or doesn't work.");
+            println!("Add it, and the voices if they aren't here yet, with: sezit kokoro install");
+            return;
+        }
         EngineKind::Kokoro => {
             let installed = sezit::models::is_installed(paths);
             let list = if installed {
@@ -362,7 +424,7 @@ fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
                 println!(
                     "The Kokoro voice isn't downloaded yet, so the system voice is used meanwhile."
                 );
-                println!("Download it (about 350 MB, needs `brew install espeak-ng`): sezit kokoro install\n");
+                println!("Download it (about 350 MB): sezit kokoro install\n");
             }
             println!("Kokoro voices, most natural first (* = current):");
             rec.iter().for_each(row);
@@ -428,6 +490,7 @@ fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> sezit::Result<()> {
             if !sezit::deps::espeak_installed() {
                 sezit::setup::offer_espeak(
                     &sezit::prompt::TtyPrompter,
+                    paths,
                     &sezit::models::RealInstaller,
                 );
             }
@@ -482,12 +545,29 @@ fn welcome(paths: &Paths) {
     }
 }
 
+/// The Mac app was opened, by a double-click or from Spotlight.
+fn open_app(paths: &Paths, app: &std::path::Path) -> sezit::Result<()> {
+    if sezit::bundle::is_temporary(app) {
+        sezit::menubar::ask_to_move();
+        return Ok(());
+    }
+    // One from cargo may be running; this copy was asked for.
+    sezit::upgrade::stop_menubar(paths);
+    sezit::menubar::run(paths, &current_bin()?, Start::Opened)
+}
+
 fn main() {
     sezit::prompt::apply_color_preference();
     let cli = Cli::parse();
+    if matches!(cli.command, None | Some(Cmd::Menubar { .. })) {
+        sezit::bundle::adopt_claude_dir();
+    }
     let paths = Paths::from_env();
     match cli.command {
-        None => welcome(&paths),
+        None => match sezit::bundle::app_of(sezit::bundle::this_program()) {
+            Some(app) => report(open_app(&paths, app)),
+            None => welcome(&paths),
+        },
         Some(Cmd::Speak) => speak(),
         Some(Cmd::Stop) => {
             if let Err(e) = stop(&paths) {
@@ -507,7 +587,15 @@ fn main() {
                 println!("The menu-bar app is already running.");
                 return Ok(());
             }
-            sezit::menubar::run(&paths, &bin, selftest)
+            sezit::menubar::run(
+                &paths,
+                &bin,
+                if selftest {
+                    Start::Selftest
+                } else {
+                    Start::Quiet
+                },
+            )
         })),
         Some(Cmd::Setup) => report(current_bin().and_then(|bin| {
             sezit::setup::run_setup(

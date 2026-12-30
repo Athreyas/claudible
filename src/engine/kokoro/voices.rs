@@ -32,7 +32,7 @@ pub fn list_voices(files: &ModelFiles) -> Vec<String> {
     };
     let mut names: Vec<String> = z
         .file_names()
-        .filter_map(|n| n.strip_suffix(".npy").map(str::to_string))
+        .filter_map(|n| Some(n.ok()?.strip_suffix(".npy")?.to_string()))
         .collect();
     names.sort();
     names
