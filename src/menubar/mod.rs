@@ -139,7 +139,7 @@ fn about_metadata() -> AboutMetadata {
         copyright: Some("Copyright \u{a9} 2026 Athreyas Yelishetti".to_string()),
         credits: Some("Reads Claude Code\u{2019}s replies aloud.".to_string()),
         icon: tray_icon::menu::Icon::from_rgba(
-            icon::about_rgba(),
+            icon::tile_rgba(icon::ABOUT_SIZE),
             icon::ABOUT_SIZE,
             icon::ABOUT_SIZE,
         )
