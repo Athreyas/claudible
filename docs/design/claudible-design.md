@@ -1,5 +1,7 @@
 # claudible — design
 
+> Written while the app was called Claudible. It's now Sezit.
+
 Status: approved by owner with changes (2026-12-14) · macOS first
 
 ## 1. Intent and why

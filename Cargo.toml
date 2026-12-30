@@ -1,10 +1,10 @@
 [package]
-name = "claudible"
+name = "sezit"
 version = "0.2.0"
 edition = "2021"
 description = "Give Claude Code a voice: reads its replies aloud, skips the code, lives in your menu bar."
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/Athreyas/claudible"
+repository = "https://github.com/Athreyas/sezit"
 readme = "README.md"
 keywords = ["claude", "tts", "text-to-speech", "macos", "menu-bar"]
 categories = ["command-line-utilities", "multimedia::audio"]

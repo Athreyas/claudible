@@ -1,7 +1,7 @@
 //! Kokoro model download manager: an opt-in download from GitHub releases.
 //! Never prints.
 use crate::paths::Paths;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use sha2::{Digest, Sha256};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -144,9 +144,9 @@ fn lock_downloads(paths: &Paths) -> Result<File> {
         .map_err(|e| io_err(format!("Can't write {}", path.display()), &e))?;
     // SAFETY: flock on an fd we own; released when it is closed.
     if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err(ClaudibleError::new(
+        return Err(SezitError::new(
             "The Kokoro voice is already being downloaded",
-            "another claudible is downloading it",
+            "another sezit is downloading it",
             "Wait for it to finish; the menu shows its progress",
         ));
     }
@@ -172,26 +172,26 @@ fn mib(n: u64) -> u64 {
     n.div_ceil(MIB)
 }
 
-fn io_err(what: String, e: &std::io::Error) -> ClaudibleError {
+fn io_err(what: String, e: &std::io::Error) -> SezitError {
     if e.raw_os_error() == Some(libc::ENOSPC) {
         return no_space(None);
     }
-    ClaudibleError::new(
+    SezitError::new(
         what,
         e.to_string(),
-        "Check the folder's permissions and free space, then re-run `claudible kokoro install`",
+        "Check the folder's permissions and free space, then re-run `sezit kokoro install`",
     )
 }
 
-fn no_space(need_have: Option<(u64, u64)>) -> ClaudibleError {
+fn no_space(need_have: Option<(u64, u64)>) -> SezitError {
     let why = match need_have {
         Some((need, have)) => format!("need {} MiB, have {} MiB free", mib(need), mib(have)),
         None => "the disk filled up while writing (the partial download is kept for resume)".into(),
     };
-    ClaudibleError::new(
+    SezitError::new(
         "Not enough disk space for the Kokoro voice",
         why,
-        "Free some space (or empty the Trash), then re-run `claudible kokoro install`; it resumes where it stopped",
+        "Free some space (or empty the Trash), then re-run `sezit kokoro install`; it resumes where it stopped",
     )
 }
 
@@ -204,20 +204,20 @@ pub fn is_cert_error(why: &str) -> bool {
         || w.contains("certificate")
 }
 
-fn net_err(url: &str, why: String) -> ClaudibleError {
+fn net_err(url: &str, why: String) -> SezitError {
     let fix = if is_cert_error(&why) {
-        "Your network presented a certificate this Mac does not trust (common on work networks that inspect HTTPS). claudible trusts the same certificates as Safari: ask IT to install the network's root certificate in the keychain, or download the two files with curl as shown under Troubleshooting in the README, then run `claudible kokoro status`"
+        "Your network presented a certificate this Mac does not trust (common on work networks that inspect HTTPS). sezit trusts the same certificates as Safari: ask IT to install the network's root certificate in the keychain, or download the two files with curl as shown under Troubleshooting in the README, then run `sezit kokoro status`"
     } else {
-        "Check your network, proxy (HTTPS_PROXY is honoured), VPN or firewall (claudible only contacts github.com for this download), then re-run `claudible kokoro install`"
+        "Check your network, proxy (HTTPS_PROXY is honoured), VPN or firewall (sezit only contacts github.com for this download), then re-run `sezit kokoro install`"
     };
-    ClaudibleError::new(
+    SezitError::new(
         format!("Can't download the Kokoro voice from {url}"),
         why,
         fix,
     )
 }
 
-fn stall_err(url: &str, timeout: Duration) -> ClaudibleError {
+fn stall_err(url: &str, timeout: Duration) -> SezitError {
     let mut e = net_err(
         url,
         format!(
@@ -248,11 +248,11 @@ fn is_timeout(e: &(dyn std::error::Error + 'static)) -> bool {
     false
 }
 
-fn status_err(url: &str, code: u16) -> ClaudibleError {
-    ClaudibleError::new(
+fn status_err(url: &str, code: u16) -> SezitError {
+    SezitError::new(
         format!("The Kokoro download was refused (HTTP {code})"),
         format!("the server answered {code} for {url}"),
-        "Retry later, or check that the release still exists at https://github.com/thewh1teagle/kokoro-onnx/releases, then re-run `claudible kokoro install`",
+        "Retry later, or check that the release still exists at https://github.com/thewh1teagle/kokoro-onnx/releases, then re-run `sezit kokoro install`",
     )
 }
 
@@ -441,10 +441,10 @@ fn download(
                 .and_then(|v| v.parse::<u64>().ok())
             {
                 if len != expect {
-                    return Err(ClaudibleError::new(
+                    return Err(SezitError::new(
                         "The Kokoro download has an unexpected size",
                         format!("the server announced {len} bytes for {url}, expected {expect}"),
-                        "Check for a proxy or VPN that rewrites downloads, then re-run `claudible kokoro install`",
+                        "Check for a proxy or VPN that rewrites downloads, then re-run `sezit kokoro install`",
                     ));
                 }
             }
@@ -469,25 +469,25 @@ fn download(
         }
     }
     if written < f.bytes {
-        return Err(ClaudibleError::new(
+        return Err(SezitError::new(
             format!("The {} download stopped early", f.name),
             format!(
                 "the connection ended early after {written} of {} bytes",
                 f.bytes
             ),
-            "Re-run `claudible kokoro install`; the partial download is kept and resumes where it stopped",
+            "Re-run `sezit kokoro install`; the partial download is kept and resumes where it stopped",
         ));
     }
     let actual = hex(&hasher.finalize());
     if written != f.bytes || actual != f.sha256 {
         let _ = std::fs::remove_file(&part);
-        return Err(ClaudibleError::new(
+        return Err(SezitError::new(
             format!("The downloaded {} failed verification", f.name),
             format!(
                 "expected {} bytes with SHA-256 {}, got {} bytes with SHA-256 {}",
                 f.bytes, f.sha256, written, actual
             ),
-            "Check for a network, proxy or VPN that may rewrite downloads, then re-run `claudible kokoro install`",
+            "Check for a network, proxy or VPN that may rewrite downloads, then re-run `sezit kokoro install`",
         ));
     }
     std::fs::rename(&part, &final_path)
@@ -520,10 +520,10 @@ fn stream(
             }
         };
         if *written + n as u64 > f.bytes {
-            return Err(ClaudibleError::new(
+            return Err(SezitError::new(
                 "The Kokoro download is larger than expected",
                 format!("the server sent more than the {} bytes expected for {}", f.bytes, f.name),
-                "Check for a proxy or VPN that rewrites downloads, then re-run `claudible kokoro install`",
+                "Check for a proxy or VPN that rewrites downloads, then re-run `sezit kokoro install`",
             ));
         }
         out.write_all(&buf[..n])
@@ -538,7 +538,7 @@ fn stream(
 /// configured engine is still the system voice.
 pub fn switch_hint(engine: crate::config::EngineKind) -> Option<&'static str> {
     (engine == crate::config::EngineKind::Say)
-        .then_some("To use it, run: claudible config set engine kokoro")
+        .then_some("To use it, run: sezit config set engine kokoro")
 }
 
 /// Install model files someone already downloaded (for example with curl
@@ -550,11 +550,11 @@ pub fn import_from(paths: &Paths, dir: &Path, files: &[PinnedFile]) -> Result<Mo
     for f in files {
         let src = dir.join(f.name);
         let bad = |why: String| {
-            ClaudibleError::new(
+            SezitError::new(
                 format!("Can't use {}", src.display()),
                 why,
                 format!(
-                    "Download {} again from {DEFAULT_BASE_URL}/{}, or run `claudible kokoro install` without --from",
+                    "Download {} again from {DEFAULT_BASE_URL}/{}, or run `sezit kokoro install` without --from",
                     f.name, f.url_path
                 ),
             )
@@ -568,7 +568,7 @@ pub fn import_from(paths: &Paths, dir: &Path, files: &[PinnedFile]) -> Result<Mo
         let dest = models.join(f.name);
         let tmp = models.join(format!("{}.import", f.name));
         let io = |e: std::io::Error| {
-            ClaudibleError::new(
+            SezitError::new(
                 format!("Can't copy {} into {}", f.name, models.display()),
                 e.to_string(),
                 "Check free disk space and that the folder is writable",

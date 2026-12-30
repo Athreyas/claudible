@@ -2,13 +2,13 @@
 # Acceptance checks for the spec section 8 success criteria.
 #
 # Safe by construction: every file lives under a mktemp -d scratch directory
-# (CLAUDIBLE_HOME / CLAUDE_HOME point there), `say` is a fake script that only
+# (SEZIT_HOME / CLAUDE_HOME point there), `say` is a fake script that only
 # records its arguments, and nothing touches your real home. The script itself
 # makes no network requests, but if the release binary is missing it runs
 # `cargo build --release --locked`, which downloads ONNX Runtime at build time.
 #
 # Criteria that need a human (listening to audio, clicking the menu bar, the
-# real Kokoro download) are NOT covered here; see README "Status".
+# real Kokoro download) are NOT covered here; see "What has been tested" in docs/guide.md.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,9 +22,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-export CLAUDIBLE_HOME="$scratch/home"
+export SEZIT_HOME="$scratch/home"
 export CLAUDE_HOME="$scratch/claude"
-mkdir -p "$CLAUDIBLE_HOME" "$CLAUDE_HOME" "$scratch/bin"
+mkdir -p "$SEZIT_HOME" "$CLAUDE_HOME" "$scratch/bin"
 
 # Fake `say`: record one block per call (all args, one per line), then optionally
 # wait so a reading is "in progress" for the stop check.
@@ -34,11 +34,11 @@ cat > "$scratch/bin/say" <<FAKE
 if [ -f "$scratch/say.slow" ]; then sleep 20; fi
 FAKE
 chmod +x "$scratch/bin/say"
-export CLAUDIBLE_TEST_TOOLS="$scratch/bin"
+export SEZIT_TEST_TOOLS="$scratch/bin"
 
-bin="$root/target/release/claudible"
+bin="$root/target/release/sezit"
 # Set ACCEPTANCE_REBUILD=1 to force a fresh release build (otherwise an existing
-# target/release/claudible is reused, even if it is older than the source).
+# target/release/sezit is reused, even if it is older than the source).
 if [ ! -x "$bin" ] || [ "${ACCEPTANCE_REBUILD:-0}" = "1" ]; then
   echo "Building the release binary..."
   cargo build --release --locked
@@ -80,7 +80,7 @@ config_roundtrip() {
     [ "$("$bin" config get read_mode)" = "summary" ] &&
     ! "$bin" config set speed warp 2>/dev/null &&
     [ "$("$bin" config get speed)" = "fast" ] &&
-    [ -f "$CLAUDIBLE_HOME/.config/claudible/config.toml" ]
+    [ -f "$SEZIT_HOME/.config/sezit/config.toml" ]
 }
 check "2. config set/get round-trips and rejects bad values" config_roundtrip
 "$bin" config set speed normal >/dev/null
@@ -89,7 +89,7 @@ check "2. config set/get round-trips and rejects bad values" config_roundtrip
 # ---------------------------------------------------------------------------
 # 3. mute/unmute change the flag file the menu bar reads.
 # ---------------------------------------------------------------------------
-flag="$CLAUDIBLE_HOME/.config/claudible/muted"
+flag="$SEZIT_HOME/.config/sezit/muted"
 mute_flag() {
   "$bin" mute && [ -e "$flag" ] && "$bin" unmute && [ ! -e "$flag" ] &&
     [ "$("$bin" toggle)" = "muted" ] && [ -e "$flag" ] &&
@@ -154,12 +154,12 @@ check "4b. muted hook speaks nothing" test ! -s "$scratch/say.log"
 "$bin" unmute
 
 # ---------------------------------------------------------------------------
-# 5. `claudible stop` ends a reading in progress.
+# 5. `sezit stop` ends a reading in progress.
 # ---------------------------------------------------------------------------
 touch "$scratch/say.slow"
 : > "$scratch/say.log"
 echo "$hook_json" | "$bin" speak
-pidfile="$CLAUDIBLE_HOME/.local/state/claudible/speaking.pid"
+pidfile="$SEZIT_HOME/.local/state/sezit/speaking.pid"
 wait_for 10 test -s "$pidfile" || true
 speaker_pid="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["pid"])' "$pidfile" 2>/dev/null || echo 0)"
 stop_works() {

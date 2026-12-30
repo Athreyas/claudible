@@ -1,13 +1,13 @@
 mod common;
-use claudible::config::{Config, EngineKind, ReadMode, Speed};
-use claudible::menubar::actions::{
+use common::{FakeInstaller, FakeNotifier, FakeSpawner};
+use sezit::config::{Config, EngineKind, ReadMode, Speed};
+use sezit::menubar::actions::{
     apply, download_status, health, run, Action, ActionCtx, DownloadStatus, Health, Outcome,
 };
-use claudible::menubar::lock::{acquire, is_held};
-use claudible::mute::is_muted;
-use claudible::notify::display_script;
-use claudible::paths::Paths;
-use common::{FakeInstaller, FakeNotifier, FakeSpawner};
+use sezit::menubar::lock::{acquire, is_held};
+use sezit::mute::is_muted;
+use sezit::notify::display_script;
+use sezit::paths::Paths;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -40,24 +40,24 @@ impl Rig {
     }
     fn ctx(&self) -> ActionCtx<'_> {
         ActionCtx {
-            bin: PathBuf::from("/opt/homebrew/bin/claudible"),
+            bin: PathBuf::from("/opt/homebrew/bin/sezit"),
             spawner: &self.sp,
             installer: &self.inst,
             notifier: &self.no,
         }
     }
-    fn apply(&self, a: Action) -> claudible::Result<Outcome> {
+    fn apply(&self, a: Action) -> sezit::Result<Outcome> {
         apply(a, &self.p, &self.ctx())
     }
 }
 
 fn install_fake_model(p: &Paths) {
     std::fs::create_dir_all(&p.models_dir).unwrap();
-    for f in &claudible::models::PINNED {
+    for f in &sezit::models::PINNED {
         let file = std::fs::File::create(p.models_dir.join(f.name)).unwrap();
         file.set_len(f.bytes).unwrap();
     }
-    assert!(claudible::models::is_installed(p));
+    assert!(sezit::models::is_installed(p));
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn apply_repeat_last_spawns_repeat_child() {
     r.apply(Action::RepeatLast).unwrap();
     r.apply(Action::TestVoice).unwrap();
     let calls = r.sp.calls.borrow();
-    assert_eq!(calls[0].0, PathBuf::from("/opt/homebrew/bin/claudible"));
+    assert_eq!(calls[0].0, PathBuf::from("/opt/homebrew/bin/sezit"));
     assert_eq!(calls[0].1, vec!["repeat"]);
     assert_eq!(calls[1].1, vec!["say-test"]);
 }
@@ -141,7 +141,7 @@ fn the_window_sets_what_the_command_line_sets() {
 
 #[test]
 fn connecting_adds_the_hooks_and_the_health_check_sees_them() {
-    use claudible::doctor::connected;
+    use sezit::doctor::connected;
     let r = Rig::new();
     assert!(!connected(&r.p.claude_settings));
     r.apply(Action::CheckHealth).unwrap();
@@ -214,13 +214,13 @@ fn apply_toggle_archive_creates_private_dir_and_warns() {
 #[test]
 fn apply_toggle_login_item_only_touches_the_file() {
     let r = Rig::new();
-    let plist = r.p.launch_agents.join("com.claudible.menubar.plist");
+    let plist = r.p.launch_agents.join("com.sezit.menubar.plist");
     assert_eq!(
         r.apply(Action::ToggleLoginItem).unwrap(),
         Outcome::LoginItem(true)
     );
     let text = std::fs::read_to_string(&plist).unwrap();
-    assert!(text.contains("<string>/opt/homebrew/bin/claudible</string>"));
+    assert!(text.contains("<string>/opt/homebrew/bin/sezit</string>"));
     assert_eq!(
         r.apply(Action::ToggleLoginItem).unwrap(),
         Outcome::LoginItem(false)
@@ -354,9 +354,9 @@ fn config_save_is_atomic_and_preserves_content() {
 #[test]
 fn repeat_with_missing_last_reply_exits_zero_silently() {
     let d = tempfile::tempdir().unwrap();
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_claudible"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sezit"))
         .arg("repeat")
-        .env("CLAUDIBLE_HOME", d.path())
+        .env("SEZIT_HOME", d.path())
         .env_remove("CLAUDE_HOME")
         .output()
         .unwrap();
@@ -365,9 +365,9 @@ fn repeat_with_missing_last_reply_exits_zero_silently() {
     let p = Paths::under(d.path());
     std::fs::create_dir_all(&p.state_dir).unwrap();
     std::fs::write(&p.last_reply, "  \n").unwrap();
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_claudible"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sezit"))
         .arg("repeat")
-        .env("CLAUDIBLE_HOME", d.path())
+        .env("SEZIT_HOME", d.path())
         .output()
         .unwrap();
     assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty());
@@ -375,7 +375,7 @@ fn repeat_with_missing_last_reply_exits_zero_silently() {
 
 #[test]
 fn concurrent_config_updates_do_not_lose_changes() {
-    use claudible::config::ReadMode;
+    use sezit::config::ReadMode;
     for _ in 0..20 {
         let r = Rig::new();
         let p = &r.p;
@@ -392,7 +392,7 @@ fn concurrent_config_updates_do_not_lose_changes() {
                     let inst = FakeInstaller::ok();
                     let no = FakeNotifier::default();
                     let ctx = ActionCtx {
-                        bin: PathBuf::from("/x/claudible"),
+                        bin: PathBuf::from("/x/sezit"),
                         spawner: &sp,
                         installer: &inst,
                         notifier: &no,
@@ -409,7 +409,7 @@ fn concurrent_config_updates_do_not_lose_changes() {
                     let inst = FakeInstaller::ok();
                     let no = FakeNotifier::default();
                     let ctx = ActionCtx {
-                        bin: PathBuf::from("/x/claudible"),
+                        bin: PathBuf::from("/x/sezit"),
                         spawner: &sp,
                         installer: &inst,
                         notifier: &no,
@@ -434,8 +434,8 @@ fn concurrent_config_updates_do_not_lose_changes() {
 }
 
 struct PanickingInstaller;
-impl claudible::models::ModelInstaller for PanickingInstaller {
-    fn install(&self, _p: &Paths, _progress: &mut dyn FnMut(u64, u64)) -> claudible::Result<()> {
+impl sezit::models::ModelInstaller for PanickingInstaller {
+    fn install(&self, _p: &Paths, _progress: &mut dyn FnMut(u64, u64)) -> sezit::Result<()> {
         panic!("installer exploded");
     }
 }
@@ -447,7 +447,7 @@ fn download_flag_is_cleared_after_panic() {
     let no = FakeNotifier::default();
     let sp = FakeSpawner::default();
     let ctx = ActionCtx {
-        bin: PathBuf::from("/x/claudible"),
+        bin: PathBuf::from("/x/sezit"),
         spawner: &sp,
         installer: &PanickingInstaller,
         notifier: &no,
@@ -465,7 +465,7 @@ fn download_flag_is_cleared_after_panic() {
 
 #[test]
 fn install_espeak_failure_is_reported_and_shown_in_menu() {
-    use claudible::menubar::actions::{espeak_job, JobStatus};
+    use sezit::menubar::actions::{espeak_job, JobStatus};
     let r = Rig::new(); // the fake installer has no Homebrew
     assert!(run(Action::InstallEspeak, &r.p, &r.ctx()).is_none());
     assert!(matches!(espeak_job(), JobStatus::Failed(_)));
@@ -473,10 +473,8 @@ fn install_espeak_failure_is_reported_and_shown_in_menu() {
 }
 
 #[test]
-fn upgrade_runs_claudible_upgrade_and_announces_versions_once() {
-    use claudible::menubar::actions::{
-        set_update_available, update_available, upgrade_job, JobStatus,
-    };
+fn upgrade_runs_sezit_upgrade_and_announces_versions_once() {
+    use sezit::menubar::actions::{set_update_available, update_available, upgrade_job, JobStatus};
     let r = Rig::new();
     assert_eq!(r.apply(Action::Upgrade).unwrap(), Outcome::Spawned);
     assert_eq!(r.sp.calls.borrow()[0].1, vec!["upgrade"]);

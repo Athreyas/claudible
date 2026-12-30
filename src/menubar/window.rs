@@ -934,12 +934,9 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         note.setStringValue(&NSString::from_str(why));
         connect.setTitle(&NSString::from_str(button));
         // Return's button is the coloured one: the thing to do first.
-        connect.setKeyEquivalent(&NSString::from_str(if s.connection == Connection::None {
-            "\r"
-        } else {
-            ""
-        }));
-        welcome.setHidden(s.connection != Connection::None);
+        let new = matches!(s.connection, Connection::None | Connection::OldName);
+        connect.setKeyEquivalent(&NSString::from_str(if new { "\r" } else { "" }));
+        welcome.setHidden(!new);
     });
     ui.follow(&check_note, &check, |s| Some(panes::health(s)));
     let tick = symbol_image("checkmark", &NSString::from_str("Passed"));
@@ -986,7 +983,7 @@ fn welcome(ui: &Ui) -> Retained<NSStackView> {
     title.setFont(Some(&NSFont::boldSystemFontOfSize(17.0)));
     row.addArrangedSubview(&ui.titled(
         &title,
-        &ui.note("Connect Claude Code below, then choose a voice under Voice."),
+        &ui.note("Two steps: connect Claude Code below, then choose a voice under Voice."),
     ));
     row
 }

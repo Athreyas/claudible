@@ -30,7 +30,7 @@ ESPEAK_NG=target/espeak-ng/ship packaging/app.sh --install
 
 A few tests need real external pieces and are marked `#[ignore]`, so `cargo test` and CI skip them:
 
-- the real Kokoro model (set `CLAUDIBLE_TEST_MODEL_DIR` to a folder holding the model files; it defaults to `~/.claude/kokoro`. If you installed the model with `claudible kokoro install`, use `CLAUDIBLE_TEST_MODEL_DIR=~/.local/share/claudible/models`)
+- the real Kokoro model (set `SEZIT_TEST_MODEL_DIR` to a folder holding the model files; it defaults to `~/.claude/kokoro`. If you installed the model with `sezit kokoro install`, use `SEZIT_TEST_MODEL_DIR=~/.local/share/sezit/models`)
 - the real `espeak-ng` binary (`brew install espeak-ng`)
 
 Run them with:
@@ -47,7 +47,7 @@ cargo test -- --ignored
 scripts/acceptance.sh
 ```
 
-It uses scratch directories and a fake `say`, and never touches your real `~/.claude` or home directory. The script itself makes no network requests, but if `target/release/claudible` does not exist it runs `cargo build --release --locked`, which downloads ONNX Runtime at build time. If that binary already exists it is reused even when it is older than your source changes. The script prints which binary (path and modification time) it is testing; set `ACCEPTANCE_REBUILD=1` to force a fresh `cargo build --release --locked` first:
+It uses scratch directories and a fake `say`, and never touches your real `~/.claude` or home directory. The script itself makes no network requests, but if `target/release/sezit` does not exist it runs `cargo build --release --locked`, which downloads ONNX Runtime at build time. If that binary already exists it is reused even when it is older than your source changes. The script prints which binary (path and modification time) it is testing; set `ACCEPTANCE_REBUILD=1` to force a fresh `cargo build --release --locked` first:
 
 ```sh
 ACCEPTANCE_REBUILD=1 scripts/acceptance.sh
@@ -56,7 +56,7 @@ ACCEPTANCE_REBUILD=1 scripts/acceptance.sh
 ## Style
 
 - `cargo fmt` and `cargo clippy -- -D warnings` must be clean.
-- Errors carry what failed, why, and how to fix it (see `ClaudibleError`).
+- Errors carry what failed, why, and how to fix it (see `SezitError`).
 - Hooks must never print to Claude Code's UI; failures go to the log.
 - Tests use temporary directories (`Paths::under`), never the real home. Nothing may resolve `~` itself: take the home from `Paths::home`. `tests/home_isolation.rs` guards this by pointing `HOME` at an empty directory and asserting it stays empty.
 - No telemetry and no network access beyond the opt-in model download.

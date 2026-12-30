@@ -11,6 +11,7 @@ pub mod hooks;
 pub mod log;
 pub mod login_item;
 pub mod menubar;
+pub mod migrate;
 pub mod models;
 pub mod mute;
 pub mod notify;
@@ -24,4 +25,4 @@ pub mod transcript;
 pub mod uninstall;
 pub mod upgrade;
 
-pub use error::{ClaudibleError, Result};
+pub use error::{Result, SezitError};

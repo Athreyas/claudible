@@ -52,12 +52,12 @@ mod tests {
     fn finds_the_app_around_the_program() {
         let app = |p: &str| app_of(Path::new(p)).map(|a| a.display().to_string());
         assert_eq!(
-            app("/Applications/X.app/Contents/MacOS/claudible").as_deref(),
+            app("/Applications/X.app/Contents/MacOS/sezit").as_deref(),
             Some("/Applications/X.app")
         );
-        assert_eq!(app("/Users/me/.cargo/bin/claudible"), None);
-        assert_eq!(app("/tmp/x/Contents/MacOS/claudible"), None);
-        assert_eq!(app("claudible"), None);
+        assert_eq!(app("/Users/me/.cargo/bin/sezit"), None);
+        assert_eq!(app("/tmp/x/Contents/MacOS/sezit"), None);
+        assert_eq!(app("sezit"), None);
     }
 
     #[test]

@@ -2,14 +2,14 @@
 //! semantically identical (same keys, same order, same other hooks).
 //! Everything runs in scratch directories through the library API.
 mod common;
-use claudible::paths::Paths;
-use claudible::setup::run_setup;
-use claudible::uninstall::run_uninstall;
 use common::{FakeCtl, Script};
+use sezit::paths::Paths;
+use sezit::setup::run_setup;
+use sezit::uninstall::run_uninstall;
 use std::fs;
 use std::path::Path;
 
-const BIN: &str = "/opt/homebrew/bin/claudible";
+const BIN: &str = "/opt/homebrew/bin/sezit";
 
 /// Parsed JSON re-serialised compactly: equal strings mean equal keys, values
 /// and key order.
