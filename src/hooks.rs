@@ -115,6 +115,76 @@ fn is_old(command: &str) -> bool {
     speaker_hook(command).is_some_and(|p| p == OLD_NAME)
 }
 
+/// Why Claude Code runs none of the hooks in the person's own settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blocked {
+    /// `disableAllHooks` is on in their settings.
+    Off,
+    /// Their organization allows only its own hooks.
+    Organization,
+}
+
+/// Where an organization keeps Claude Code's settings on a Mac.
+pub const MANAGED_DIR: &str = "/Library/Application Support/ClaudeCode";
+const MANAGED_PROFILES: &str = "/Library/Managed Preferences";
+
+fn is_true(doc: &Value, key: &str) -> bool {
+    // Settings fetched from claude.ai are kept with some details around them.
+    [Some(doc), doc.get("settings")]
+        .into_iter()
+        .flatten()
+        .any(|d| d.get(key) == Some(&Value::Bool(true)))
+}
+
+/// Whether Claude Code is set not to run our hooks, going by the files on this
+/// Mac. Only says so: an organization's setting is its own to change.
+pub fn blocked(settings: &Path, managed: &Path) -> Option<Blocked> {
+    let json =
+        |p: &Path| -> Option<Value> { serde_json::from_str(&fs::read_to_string(p).ok()?).ok() };
+    let mut theirs: Vec<Value> = Vec::new();
+    theirs.extend(json(&managed.join("managed-settings.json")));
+    for e in fs::read_dir(managed.join("managed-settings.d"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        theirs.extend(json(&e.path()));
+    }
+    theirs.extend(
+        settings
+            .parent()
+            .and_then(|d| json(&d.join("remote-settings.json"))),
+    );
+    if theirs
+        .iter()
+        .any(|d| is_true(d, "allowManagedHooksOnly") || is_true(d, "disableAllHooks"))
+    {
+        return Some(Blocked::Organization);
+    }
+    json(settings)
+        .filter(|d| is_true(d, "disableAllHooks"))
+        .map(|_| Blocked::Off)
+}
+
+/// The same for a configuration profile, which only `plutil` can read.
+pub fn blocked_by_profile() -> bool {
+    let name = "com.anthropic.claudecode.plist";
+    let root = Path::new(MANAGED_PROFILES);
+    let mut plists = vec![root.join(name)];
+    if let Some(user) = std::env::var_os("USER") {
+        plists.push(root.join(user).join(name));
+    }
+    plists.iter().filter(|p| p.is_file()).any(|p| {
+        std::process::Command::new(crate::tools::system("/usr/bin/plutil"))
+            .args(["-convert", "json", "-o", "-"])
+            .arg(p)
+            .output()
+            .ok()
+            .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
+            .is_some_and(|d| is_true(&d, "allowManagedHooksOnly") || is_true(&d, "disableAllHooks"))
+    })
+}
+
 /// True if Claude Code still runs Claudible.
 pub fn has_old_hooks(settings: &Path) -> bool {
     let mut found = false;

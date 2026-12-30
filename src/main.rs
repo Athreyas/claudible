@@ -505,6 +505,9 @@ fn open_app(paths: &Paths, app: &std::path::Path) -> sezit::Result<()> {
 fn main() {
     sezit::prompt::apply_color_preference();
     let cli = Cli::parse();
+    if matches!(cli.command, None | Some(Cmd::Menubar { .. })) {
+        sezit::bundle::adopt_claude_dir();
+    }
     let paths = Paths::from_env();
     match cli.command {
         None => match sezit::bundle::app_of(sezit::bundle::this_program()) {

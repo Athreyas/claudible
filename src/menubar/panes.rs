@@ -1,6 +1,8 @@
 //! What the settings window says for a given state. Pure, like `model`.
 use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
 use super::model::{Connection, MenuState};
+use crate::heard::Outcome;
+use crate::hooks::Blocked;
 use crate::upgrade::{InstallKind, Renewal};
 use std::path::Path;
 
@@ -107,28 +109,88 @@ pub fn health(s: &MenuState) -> Offer {
     }
 }
 
-pub fn connection(s: &MenuState) -> (&'static str, &'static str, &'static str) {
+/// Whether replies are read aloud, and what to do if not: a title, then the
+/// line under it with its button. `when` puts a time into words.
+pub fn connection(s: &MenuState, when: impl Fn(u64) -> String) -> (&'static str, Offer) {
+    let connect = |text: String, button| offer(text, Some((button, Action::Connect)));
     match s.connection {
-        Connection::Here => (
-            "Connected",
-            "Replies in Claude Code are read aloud on this Mac.",
-            "Reconnect",
-        ),
-        Connection::Elsewhere => (
-            "Connected to another copy",
-            "Claude Code reads replies with a different copy on this Mac.",
-            "Use This Copy",
-        ),
         Connection::OldName => (
             "Claudible is still here",
-            "It's this app's old name. Moving over keeps your settings and voices.",
-            "Move Over",
+            connect(
+                "It's this app's old name. Moving over keeps your settings and voices.".into(),
+                "Move Over",
+            ),
         ),
         Connection::None => (
             "Not connected",
-            "Connect to have replies in Claude Code read aloud.",
-            "Connect",
+            connect(
+                "Connect to have replies in Claude Code read aloud.".into(),
+                "Connect",
+            ),
         ),
+        Connection::Gone => (
+            "Connected to a copy that's gone",
+            connect(
+                "Claude Code still runs a copy that was removed, so nothing is read aloud.".into(),
+                "Use This Copy",
+            ),
+        ),
+        Connection::Elsewhere => (
+            "Connected to another copy",
+            connect(
+                "Claude Code reads replies with a different copy on this Mac.".into(),
+                "Use This Copy",
+            ),
+        ),
+        Connection::Here => match (s.blocked, s.muted, &s.heard) {
+            (Some(Blocked::Organization), ..) => (
+                "Claude Code isn't allowed to use it",
+                offer(
+                    "Your organization's Claude Code settings only allow its own hooks. Whoever manages them can allow this app.",
+                    None,
+                ),
+            ),
+            (Some(Blocked::Off), ..) => (
+                "Hooks are off in Claude Code",
+                offer(
+                    "Take \u{201C}disableAllHooks\u{201D} out of Claude Code's settings file. Until then nothing is read aloud.",
+                    None,
+                ),
+            ),
+            (_, true, _) => (
+                "Connected, but muted",
+                offer(
+                    "Replies arrive and aren't read aloud.",
+                    Some(("Unmute", Action::ToggleMute)),
+                ),
+            ),
+            (.., None) => (
+                "Connected, no reply yet",
+                connect(
+                    "Ask Claude Code something. A session that was already open may need a restart first.".into(),
+                    "Reconnect",
+                ),
+            ),
+            (.., Some(h)) => {
+                let at = when(h.at);
+                (
+                    "Connected",
+                    connect(
+                        match &h.outcome {
+                            Outcome::Read => format!("Last reply read aloud: {at}."),
+                            Outcome::Muted => format!("The last reply came while muted: {at}."),
+                            Outcome::Nothing => {
+                                format!("The last reply had nothing to read aloud: {at}.")
+                            }
+                            Outcome::Failed(why) => {
+                                format!("The last reply couldn't be read aloud. {why}")
+                            }
+                        },
+                        "Reconnect",
+                    ),
+                )
+            }
+        },
     }
 }
 
@@ -253,5 +315,28 @@ mod tests {
             (sentences(1), sentences(3)),
             ("1 sentence".into(), "3 sentences".into())
         );
+    }
+
+    #[test]
+    fn the_connection_says_why_it_is_quiet() {
+        use crate::heard::{Heard, Outcome};
+        let mut s = MenuState::default();
+        let say = |s: &MenuState| {
+            let (title, o) = connection(s, |at| format!("at {at}"));
+            (title, o.text, o.button.map(|(_, a)| a))
+        };
+        let (_, text, _) = say(&s);
+        assert!(text.contains("Ask Claude Code something"), "{text}");
+        s.heard = Some(Heard {
+            at: 7,
+            outcome: Outcome::Read,
+        });
+        assert_eq!(say(&s).1, "Last reply read aloud: at 7.");
+        s.muted = true;
+        assert_eq!(say(&s).2, Some(Action::ToggleMute));
+        s.blocked = Some(Blocked::Organization);
+        assert_eq!(say(&s).2, None);
+        s.connection = Connection::Gone;
+        assert_eq!(say(&s).2, Some(Action::Connect));
     }
 }

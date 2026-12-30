@@ -125,6 +125,9 @@ pub fn run_setup_with(
     }
 
     let report = hooks::install(&paths.claude_settings, bin)?;
+    if report.took_over || !report.added.is_empty() {
+        crate::heard::forget(paths);
+    }
     if report.took_over {
         p.ok("Claude Code now runs Sezit instead of Claudible");
     } else if report.added.is_empty() {

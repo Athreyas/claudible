@@ -17,7 +17,8 @@ use objc2::{
 };
 use objc2_app_kit::*;
 use objc2_foundation::{
-    NSArray, NSEdgeInsets, NSInteger, NSPoint, NSRect, NSSize, NSString, NSURL,
+    NSArray, NSDate, NSDateFormatter, NSDateFormatterStyle, NSEdgeInsets, NSInteger, NSPoint,
+    NSRect, NSSize, NSString, NSURL,
 };
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -914,8 +915,6 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
 
     let (title, note) = (ui.label(""), ui.note(""));
     let connect = ui.button("Connect");
-    let send = ui.send.clone();
-    ui.on(&connect, move |_| send(Action::Connect));
     let (check_note, check) = (ui.note(""), ui.button("Check Now"));
     ui.section(
         &pane,
@@ -928,11 +927,9 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
             ),
         ],
     );
+    ui.follow(&note, &connect, |s| Some(panes::connection(s, when).1));
     ui.show(move |s| {
-        let (state, why, button) = panes::connection(s);
-        title.setStringValue(&NSString::from_str(state));
-        note.setStringValue(&NSString::from_str(why));
-        connect.setTitle(&NSString::from_str(button));
+        title.setStringValue(&NSString::from_str(panes::connection(s, when).0));
         // Return's button is the coloured one: the thing to do first.
         let new = matches!(s.connection, Connection::None | Connection::OldName);
         connect.setKeyEquivalent(&NSString::from_str(if new { "\r" } else { "" }));
@@ -969,6 +966,16 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         )],
     );
     pane
+}
+
+/// A time the way this Mac writes it, such as `Today at 10:32 AM`.
+fn when(at: u64) -> String {
+    let f = NSDateFormatter::new();
+    f.setDateStyle(NSDateFormatterStyle::MediumStyle);
+    f.setTimeStyle(NSDateFormatterStyle::ShortStyle);
+    f.setDoesRelativeDateFormatting(true);
+    f.stringFromDate(&NSDate::dateWithTimeIntervalSince1970(at as f64))
+        .to_string()
 }
 
 /// What to do first, shown until Claude Code is connected.

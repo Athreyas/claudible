@@ -2,6 +2,7 @@ use crate::clean::{chunk, clean, summary};
 use crate::config::{Config, ReadMode};
 use crate::engine::Engine;
 use crate::fsutil::{create_private_dir, write_atomic};
+use crate::heard::{self, Outcome};
 use crate::log::log;
 use crate::mute::is_muted;
 use crate::paths::Paths;
@@ -212,6 +213,7 @@ fn settled(path: &std::path::Path, jsonl: &str, last: Option<&str>) -> String {
 pub fn run_hook(mut stdin: impl Read, paths: &Paths, cfg: &Config, engine: &dyn Engine) -> i32 {
     if let Err(e) = hook_inner(&mut stdin, paths, cfg, engine) {
         log(paths, &format!("speak failed: {e}"));
+        heard::record(paths, Outcome::Failed(format!("{}: {}", e.what, e.why)));
     }
     0
 }
@@ -246,16 +248,28 @@ fn hook_inner(
         session_id: input.session_id.clone(),
         cwd: input.cwd.as_ref().map(|c| c.to_string_lossy().into_owned()),
     };
-    if cfg.archive_enabled && !jsonl.is_empty() {
-        let full = settled(&input.transcript_path, &jsonl, last.as_deref());
-        if let Err(e) = crate::archive::archive_transcript(paths, cfg, &hint, &full) {
-            log(paths, &format!("archive failed: {e}"));
+    std::thread::scope(|scope| {
+        // Beside the reading, not before it: macOS can hold up the first write
+        // to a folder such as Documents until someone allows it.
+        if cfg.archive_enabled && !jsonl.is_empty() {
+            scope.spawn(|| {
+                let full = settled(&input.transcript_path, &jsonl, last.as_deref());
+                if let Err(e) = crate::archive::archive_transcript(paths, cfg, &hint, &full) {
+                    log(paths, &format!("archive failed: {e}"));
+                }
+            });
         }
-    }
-    let Some(text) = reply_text(cfg, &jsonl, last) else {
-        return Ok(());
-    };
+        read_aloud(
+            paths,
+            engine,
+            reply_text(cfg, &jsonl, last.clone()).unwrap_or_default(),
+        )
+    })
+}
+
+fn read_aloud(paths: &Paths, engine: &dyn Engine, text: String) -> Result<()> {
     if text.trim().is_empty() {
+        heard::record(paths, Outcome::Nothing);
         return Ok(());
     }
 
@@ -269,8 +283,11 @@ fn hook_inner(
     }
 
     if is_muted(paths) {
+        heard::record(paths, Outcome::Muted);
         return Ok(());
     }
+    // Before the reading, which can be stopped at any moment.
+    heard::record(paths, Outcome::Read);
     speak_text(paths, engine, &text)
 }
 
