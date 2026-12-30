@@ -947,6 +947,16 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         });
     });
 
+    // The voice they chose can't speak yet: the same offer as under Voice.
+    let (why, get) = (ui.note(""), ui.button("Install"));
+    let missing = ui.rows(&[&*ui.row(
+        &ui.titled(&ui.label("Your natural voice isn't ready"), &why),
+        Some(&get),
+    )]);
+    pane.addArrangedSubview(&missing);
+    ui.follow(&why, &get, panes::natural_voices);
+    ui.show(move |s| missing.setHidden(!panes::stand_in(s)));
+
     let remove = ui.button("Uninstall\u{2026}");
     let (send, mtm) = (ui.send.clone(), ui.mtm);
     ui.on(&remove, move |_| {

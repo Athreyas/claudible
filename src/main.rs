@@ -149,6 +149,9 @@ fn config_cmd(paths: &Paths, action: Option<ConfigCmd>) -> sezit::Result<()> {
                 }
             }
             cfg.save(paths)?;
+            if key == "engine" || key == "kokoro_voice" {
+                hint(&cfg, paths);
+            }
         }
     }
     Ok(())
@@ -228,20 +231,47 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
     println!(
         "Upgraded to sezit {newer}. Hooks and settings are unchanged; run `sezit doctor` to check."
     );
+    if let Ok(cfg) = Config::load(paths) {
+        hint(&cfg, paths);
+    }
     Ok(())
 }
 
 fn doctor_cmd(paths: &Paths) {
-    let checks = sezit::doctor::doctor(paths);
-    let mut failed = false;
-    for c in &checks {
-        println!("{} {}", if c.ok { "\u{2713}" } else { "\u{2717}" }, c.name);
-        if let Some(fix) = &c.fix {
-            println!("    Fix: {fix}");
-            failed = true;
+    use sezit::doctor::{doctor, Check};
+    use std::io::IsTerminal;
+    fn show(checks: &[Check]) -> bool {
+        for c in checks {
+            println!("{} {}", if c.ok { "\u{2713}" } else { "\u{2717}" }, c.name);
+            if let Some(fix) = &c.fix {
+                println!("    Fix: {fix}");
+            }
+        }
+        checks.iter().all(|c| c.fix.is_none())
+    }
+    let mut checks = doctor(paths);
+    let mut good = show(&checks);
+    let mut repairs: Vec<_> = checks.iter().filter_map(|c| c.repair).collect();
+    repairs.dedup();
+    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        let mut done = false;
+        for r in repairs {
+            use sezit::prompt::Prompter;
+            if !sezit::prompt::TtyPrompter.confirm(r.question(), true) {
+                continue;
+            }
+            match current_bin().and_then(|bin| r.run(paths, &bin, &sezit::models::RealInstaller)) {
+                Ok(()) => done = true,
+                Err(e) => eprintln!("{e}"),
+            }
+        }
+        if done {
+            println!("\nChecking again:");
+            checks = doctor(paths);
+            good = show(&checks);
         }
     }
-    if failed {
+    if !good {
         std::process::exit(1);
     }
 }
@@ -309,6 +339,13 @@ fn repeat(paths: &Paths) {
     speak_detached(paths, &config_or_defaults(paths), &text, "repeat");
 }
 
+/// Say what the chosen voice still needs, so that a plain voice is no surprise.
+fn hint(cfg: &Config, paths: &Paths) {
+    if let Some(needs) = sezit::deps::natural_voice_needs(cfg, paths) {
+        eprintln!("{needs}");
+    }
+}
+
 fn say_test(paths: &Paths, voice: Option<String>) {
     let mut cfg = config_or_defaults(paths);
     if let Some(v) = voice {
@@ -323,6 +360,7 @@ fn say_test(paths: &Paths, voice: Option<String>) {
             EngineKind::Kokoro => cfg.kokoro_voice = v,
         }
     }
+    hint(&cfg, paths);
     speak_detached(paths, &cfg, "This is sezit speaking.", "say-test");
 }
 

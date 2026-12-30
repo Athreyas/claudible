@@ -47,6 +47,16 @@ sezit say-test        # you should hear a short sample
 
 Ask Claude Code anything. The next reply is spoken.
 
+**Would you rather have an app in Applications?** Until there's a download, build it:
+
+```sh
+git clone https://github.com/Athreyas/claudible sezit && cd sezit
+packaging/app.sh --install   # builds it, puts it in Applications, opens it
+```
+
+Press **Connect** in its window. It's the same program either way, with the same
+menu and settings: [which one to pick](docs/guide.md#the-mac-app-or-cargo).
+
 Would you rather not type? Claude Code can do it for you:
 [copy a ready-made prompt](docs/claude-prompts.md).
 

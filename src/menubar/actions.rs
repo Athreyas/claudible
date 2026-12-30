@@ -2,12 +2,13 @@
 //! effects (launchctl, child processes, installer, notifications) so tests
 //! never touch the real system.
 use crate::config::{Config, EngineKind, ReadMode, Speed};
+use crate::doctor::Repair;
 use crate::log::log;
 use crate::login_item;
 use crate::models::{self, ModelInstaller};
 use crate::notify::Notifier;
 use crate::paths::Paths;
-use crate::{doctor, hooks, mute, speech, Result, SezitError};
+use crate::{doctor, mute, speech, Result, SezitError};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,7 +24,10 @@ pub enum Action {
     SetSpeed(Speed),
     /// Download the Kokoro voices, then switch to them.
     DownloadKokoro,
+    /// Install espeak-ng, or repair the one that is there.
     InstallEspeak,
+    /// Open Homebrew's page: it installs espeak-ng.
+    GetHomebrew,
     Upgrade,
     SetReadMode(ReadMode),
     ToggleCodeNotice,
@@ -40,6 +44,8 @@ pub enum Action {
     RunDoctor,
     /// Like `RunDoctor`, with the result in the settings window.
     CheckHealth,
+    /// Put right what the health check found.
+    Repair(Repair),
     CheckUpdates,
     /// Open the download page in the browser.
     OpenDownloads,
@@ -193,8 +199,9 @@ pub enum Health {
     Unknown,
     Checking,
     Good,
-    /// The first problem and how to fix it, and how many there are.
-    Bad(String, usize),
+    /// The first problem and how to fix it, how many there are, and what can
+    /// be done about the first from here.
+    Bad(String, usize, Option<Repair>),
 }
 
 /// The last check for a newer version.
@@ -366,6 +373,10 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             }
             Ok(out)
         }
+        Action::GetHomebrew => ctx
+            .spawner
+            .spawn(&crate::tools::system("/usr/bin/open"), &["https://brew.sh"])
+            .map(|()| Outcome::Spawned),
         Action::InstallEspeak => {
             put(&ESPEAK_JOB, JobStatus::Running);
             ctx.notifier.notify(
@@ -413,19 +424,20 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             Ok(())
         }),
         Action::Connect => {
-            let moved = crate::migrate::run(paths, &ctx.bin, &login_item::RealLaunchCtl);
-            hooks::install(&paths.claude_settings, &ctx.bin)?;
-            crate::heard::forget(paths);
-            if login_item::is_enabled(&paths.launch_agents) {
-                // It may still start the copy that was connected before.
-                login_item::add(&paths.launch_agents, &ctx.bin)?;
-            }
+            let connected = doctor::connect(paths, &ctx.bin, &login_item::RealLaunchCtl);
             put(&HEALTH, Health::Unknown);
-            // Connected all the same: these are leftovers to see to by hand.
-            match moved.and_then(|m| m.problems.into_iter().next()) {
-                Some(problem) => Err(problem),
-                None => Ok(Outcome::Connected),
-            }
+            connected.map(|()| Outcome::Connected)
+        }
+        Action::Repair(what) => {
+            put(&HEALTH, Health::Checking);
+            let done = match what {
+                Repair::Hooks | Repair::OldName => apply(Action::Connect, paths, ctx),
+                Repair::Settings => Config::repair(paths).map(|_| Outcome::ConfigChanged),
+                Repair::Espeak => apply(Action::InstallEspeak, paths, ctx),
+                Repair::Voices => apply(Action::DownloadKokoro, paths, ctx),
+            };
+            let checked = apply(Action::CheckHealth, paths, ctx);
+            done.and(checked)
         }
         Action::CheckHealth => {
             put(&HEALTH, Health::Checking);
@@ -435,14 +447,16 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
                 None => Health::Good,
                 Some(first) => Health::Bad(
                     match &first.fix {
-                        // This is read beside a button that does the same.
-                        Some(fix) if fix.contains("Run `sezit setup`") => {
-                            format!("{}. Use the button above.", first.name)
-                        }
+                        _ if first.repair.is_some() => format!(
+                            "{}. {}",
+                            first.name,
+                            first.repair.map_or("", Repair::promise)
+                        ),
                         Some(fix) => format!("{}: {fix}", first.name),
                         None => first.name.clone(),
                     },
                     1 + failing.count(),
+                    first.repair,
                 ),
             };
             put(&HEALTH, found);
@@ -604,7 +618,7 @@ fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
                 if crate::deps::espeak_installed() {
                     "The natural voices are ready and in use. Change them under Voice in the menu."
                 } else {
-                    "The natural voices are ready, but need espeak-ng. Install it under Voice in the menu."
+                    "The natural voices are ready, but need espeak-ng. Add it under Voice in the menu."
                 },
             );
             Outcome::DownloadFinished

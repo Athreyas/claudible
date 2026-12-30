@@ -55,6 +55,20 @@ Then, only if you want the Kokoro voice:
 brew install espeak-ng
 ```
 
+### The Mac app or cargo?
+
+Both are the same program. They share the settings, voices, transcripts, hooks and login item, and make the same checks.
+
+| | Mac app | cargo |
+|---|---|---|
+| Pick it if | you'd rather click than type | you live in the terminal, or set up Macs with scripts |
+| Install | `packaging/app.sh --install` in a clone; a download later | `cargo install sezit`, or option 2 or 3 above until it's published |
+| Connect | the button in its window | `sezit setup` |
+| Update | `git pull`, then `packaging/app.sh --install` again | `sezit upgrade` |
+| `sezit` in a terminal | `/Applications/Sezit.app/Contents/MacOS/sezit` | `sezit` |
+
+You need only one. With both, the one you connected last is the one Claude Code runs and the one that opens at login: press **Use This Copy** in the app's window, or run `sezit setup` for cargo's. Then the other can go, with `cargo uninstall sezit` or by moving the app to the Trash. If you remove the one in use, the other says so, in its window or in `sezit doctor`, and offers to take over. Don't run `sezit uninstall` for this: it removes the hooks and settings that both use.
+
 The build compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes.
 
 **Homebrew** is planned. The tap does not exist yet, so there is no `brew install sezit`.
@@ -63,7 +77,7 @@ Building from source makes the `ort` crate download a prebuilt ONNX Runtime
 from cdn.pyke.io at **build time**. That is a supply-chain consideration if you
 audit what your builds fetch.
 
-The default system voice does not need espeak-ng. If you choose Kokoro, `sezit setup` (and `sezit kokoro install`) offers to run `brew install espeak-ng` for you, and the menu's Voice list offers to install it while it is missing.
+The default system voice does not need espeak-ng. If you choose Kokoro, `sezit setup` (and `sezit kokoro install`) checks that there is an espeak-ng that works, wherever Homebrew, MacPorts or your `PATH` keeps it. If there isn't, it asks whether Homebrew should install it, or repair the one that's broken. So do `sezit doctor` and the menu's Voice list. Nothing is installed without your yes. Until it works, replies are read in the Mac's own voice.
 
 ## Setup in detail
 
@@ -259,7 +273,7 @@ Then restart any open Claude Code session, because it may still use the old hook
 
 ## Troubleshooting
 
-- **Run `sezit doctor` first.** It lists what is wrong and how to fix it.
+- **Run `sezit doctor` first.** It lists what is wrong and how to fix it. In a terminal it then offers to do it: point Claude Code to this copy, reset a setting that can't be used, download the natural voices, or have Homebrew install or repair espeak-ng. It asks before each one.
 - **Nothing is spoken.** Check you are not muted (run `sezit unmute`, or look for a slash through the menu-bar icon). Check `sezit doctor` shows both hooks installed: it also says what became of the last reply, and whether your settings or your organization's keep Claude Code from running hooks. If no reply has arrived yet, restart Claude Code sessions that were open before setup. Only sessions on this Mac are read, not cloud ones. Try `sezit say-test`. Then read the log: `~/.local/state/sezit/sezit.log`. Hooks never print into Claude Code, so the log is where failures go. If Kokoro is selected but espeak-ng or the model is missing, sezit falls back to the system voice.
 - **Replies are read twice.** An older speaker hook (such as a previous script) is still in `~/.claude/settings.json`. Re-run `sezit setup` and accept the removal, or remove it by hand. `sezit doctor` flags this.
 - **A reading will not stop or you want silence now.** `sezit stop`, or `sezit mute` to also keep later replies quiet. This is the same flag as the menu's mute item.

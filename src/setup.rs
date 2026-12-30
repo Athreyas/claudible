@@ -79,6 +79,9 @@ pub fn run_setup_with(
         }
     }
     let first_run = !paths.config_file.exists();
+    for what in Config::repair(paths)? {
+        p.warn(&format!("Reset a setting that couldn't be used: {what}"));
+    }
 
     p.step(1, STEPS, "Voice");
     let mut cfg = Config::load(paths)?;
@@ -124,12 +127,21 @@ pub fn run_setup_with(
         }
     }
 
+    let other = hooks::our_programs(&paths.claude_settings)
+        .into_iter()
+        .find(|p| p != bin);
     let report = hooks::install(&paths.claude_settings, bin)?;
     if report.took_over || !report.added.is_empty() {
         crate::heard::forget(paths);
     }
     if report.took_over {
         p.ok("Claude Code now runs Sezit instead of Claudible");
+    } else if let Some(other) = other {
+        crate::heard::forget(paths);
+        p.ok(&format!(
+            "Claude Code now runs this copy instead of {}",
+            other.display()
+        ));
     } else if report.added.is_empty() {
         p.ok("Hooks already installed");
     } else {
@@ -245,31 +257,47 @@ pub fn run_setup_with(
     Ok(())
 }
 
-/// Make sure espeak-ng (Kokoro's phonemizer) is there, offering to install it
-/// with Homebrew. Never fatal: without it the system voice is used.
+/// Make sure there is an espeak-ng (Kokoro's phonemizer) that works, offering
+/// to have Homebrew install or repair it. Never fatal: without it the system
+/// voice is used.
 pub fn offer_espeak(p: &dyn Prompter, installer: &dyn ModelInstaller) {
-    if crate::deps::espeak_installed() {
-        p.ok("espeak-ng is installed");
-        return;
-    }
+    use crate::engine::kokoro::phonemize::{espeak, Espeak};
+    const UNTIL: &str = "Until then the system voice is used.";
+    let (problem, offer) = match espeak() {
+        Espeak::Ready(bin) => {
+            p.ok(&format!(
+                "espeak-ng is installed and works ({})",
+                bin.display()
+            ));
+            return;
+        }
+        Espeak::Missing => ("Kokoro needs espeak-ng.".to_string(), "Install it"),
+        Espeak::Broken(bin, why) => (
+            format!(
+                "Kokoro needs espeak-ng, and {} doesn't work: {why}.",
+                bin.display()
+            ),
+            "Repair it",
+        ),
+    };
+    let command = crate::deps::espeak_command();
     if crate::deps::find_brew().is_none() {
-        p.warn("Kokoro needs espeak-ng, and Homebrew is not installed. Install Homebrew from https://brew.sh, then run `brew install espeak-ng`. Until then the system voice is used.");
+        p.warn(&format!("{problem} Homebrew installs it, and Homebrew is not on this Mac. Get it from https://brew.sh, then run `{command}`. {UNTIL}"));
         return;
     }
     if !p.confirm(
-        "Kokoro needs espeak-ng. Install it with Homebrew now (brew install espeak-ng)?",
+        &format!("{problem} {offer} with Homebrew now ({command})?"),
         true,
     ) {
-        p.warn("Skipped espeak-ng. Install it later with `brew install espeak-ng`; until then the system voice is used.");
+        p.warn(&format!(
+            "Skipped espeak-ng. Do it later with `{command}`. {UNTIL}"
+        ));
         return;
     }
-    p.info("Running brew install espeak-ng ...");
+    p.info(&format!("Running {command} ..."));
     match installer.install_espeak(None) {
-        Ok(()) => p.ok("espeak-ng is installed"),
-        Err(e) => p.warn(&format!(
-            "{}: {}. {}. Until then the system voice is used.",
-            e.what, e.why, e.fix
-        )),
+        Ok(()) => p.ok("espeak-ng is installed and works"),
+        Err(e) => p.warn(&format!("{}: {}. {}. {UNTIL}", e.what, e.why, e.fix)),
     }
 }
 

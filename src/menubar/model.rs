@@ -2,6 +2,7 @@
 use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
 use super::voices::{kokoro_label, kokoro_split, VoiceCache, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
+use crate::engine::kokoro::phonemize::{espeak, Espeak};
 use crate::heard::{self, Heard};
 use crate::hooks::{self, Blocked};
 use crate::paths::Paths;
@@ -76,8 +77,12 @@ pub struct MenuState {
     pub last_reply_exists: bool,
     pub shortcuts: Shortcuts,
     pub download: DownloadStatus,
-    /// Kokoro is the engine but espeak-ng is not installed.
+    /// Kokoro is the engine but no espeak-ng works.
     pub espeak_missing: bool,
+    /// There is one, but it is broken.
+    pub espeak_broken: bool,
+    /// Homebrew, which installs it, isn't here either.
+    pub no_brew: bool,
     pub espeak_job: JobStatus,
     /// A newer version found by the update check.
     pub update: Option<String>,
@@ -116,6 +121,8 @@ impl Default for MenuState {
             shortcuts: Shortcuts::default(),
             download: DownloadStatus::Idle,
             espeak_missing: false,
+            espeak_broken: false,
+            no_brew: false,
             espeak_job: JobStatus::Idle,
             update: None,
             upgrade_job: JobStatus::Idle,
@@ -143,6 +150,11 @@ impl MenuState {
     pub fn load_cached(paths: &Paths, cache: &mut VoiceCache) -> MenuState {
         let cfg = Config::load(paths).unwrap_or_else(|_| Config::defaults_for(paths));
         let model_installed = models::is_installed(paths);
+        // Only looked for when it is needed.
+        let espeak = (cfg.engine == EngineKind::Kokoro).then(espeak);
+        let espeak_missing = espeak
+            .as_ref()
+            .is_some_and(|e| !matches!(e, Espeak::Ready(_)));
         MenuState {
             muted: mute::is_muted(paths),
             speaking: crate::speech::is_speaking(paths),
@@ -164,7 +176,9 @@ impl MenuState {
                 &cfg.shortcut_mute,
             ),
             download: super::actions::download_status(),
-            espeak_missing: cfg.engine == EngineKind::Kokoro && !crate::deps::espeak_installed(),
+            espeak_missing,
+            espeak_broken: matches!(espeak, Some(Espeak::Broken(..))),
+            no_brew: espeak_missing && crate::deps::find_brew().is_none(),
             espeak_job: super::actions::espeak_job(),
             update: super::actions::update_available(),
             upgrade_job: super::actions::upgrade_job(),
@@ -353,7 +367,12 @@ fn espeak_item(s: &MenuState) -> Item {
     let row = |label: &str| entry(label, Action::InstallEspeak);
     match &s.espeak_job {
         JobStatus::Running => row("Installing espeak-ng\u{2026}").enabled(false),
+        _ if s.no_brew => entry(
+            "Get Homebrew to Install espeak-ng\u{2026}",
+            Action::GetHomebrew,
+        ),
         JobStatus::Failed(_) => row("Install Failed \u{2013} Try Again"),
+        JobStatus::Idle if s.espeak_broken => row("Repair espeak-ng for These Voices"),
         JobStatus::Idle => row("Install espeak-ng for These Voices"),
     }
     .into()

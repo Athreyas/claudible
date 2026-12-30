@@ -14,6 +14,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Sezit as a Mac app. Open it like any other app, and it shows Settings until Claude Code is connected. When it's opened over a Claudible install, one button moves everything over. It carries espeak-ng, so the natural voices need no Homebrew. `packaging/app.sh` builds it, and its disk image, from this repository. There is no signed download yet.
 - Connect Claude Code, check for problems, check for updates and uninstall, all without a terminal.
 - General says whether the last reply was read aloud, and if not, why: muted, hooks switched off, blocked by your organization, or nothing from Claude Code yet.
+- When a natural voice can't be used, General says so, with a button to install or repair what is missing. The health check has a Fix button too.
+- The app and the copy from cargo can take over from each other: hooks and the login item follow the one connected last. `docs/guide.md` says which to pick.
 - The app follows `CLAUDE_CONFIG_DIR` from your shell, so it connects the settings folder that Claude Code uses.
 
 ## [0.1.0] - Unreleased
@@ -37,6 +39,10 @@ First full release: `cargo install sezit`, with no version to type.
 
 - `sezit doctor` says why replies are quiet: what became of the last one, a Mac whose sound is off, and settings of yours or your organization's that keep Claude Code from running hooks.
 - Saving a transcript no longer holds up the reading. macOS can ask before the first file goes into Documents, and nothing was read until someone answered.
+- espeak-ng is tried, not only looked for. A broken one made Kokoro fall back or fail with no reason shown; now the first copy that works is used, wherever Homebrew, MacPorts or `PATH` keeps it, and setup, the menu and `sezit doctor` offer to install or repair it. If Homebrew is missing too, they say so.
+- `sezit doctor` offers to fix what it finds, asking before each step.
+- `sezit setup` puts right a settings file that an older version or an edit by hand left unreadable, or that names a voice that isn't there. It used to stop with an error. The other settings stay, and the old file is kept beside it.
+- An update check for a package that isn't published yet is no longer logged as a failure every 15 minutes.
 - The open menu no longer closes by itself when something changes, such as the download percentage.
 - `sezit upgrade` restarts the menu-bar app. The release candidates said so, but left the old version running.
 - Turning off Open at Login in the menu no longer quits the app and leaves the setting on.

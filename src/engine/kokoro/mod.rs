@@ -12,7 +12,7 @@ use crate::log::log;
 use crate::models::{self, ModelFiles};
 use crate::paths::Paths;
 use crate::{Result, SezitError};
-use phonemize::{EspeakCli, Phonemizer};
+use phonemize::{Espeak, EspeakCli, Phonemizer};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -271,7 +271,14 @@ pub fn select_engine_with(
     let Some(espeak) = find_espeak() else {
         log(
             paths,
-            "kokoro selected but espeak-ng was not found (PATH, /opt/homebrew/bin, /usr/local/bin); using say (run `brew install espeak-ng`)",
+            &match phonemize::espeak() {
+                Espeak::Broken(bin, why) => format!(
+                    "kokoro selected but {} doesn't work ({why}); using say (run `sezit doctor`)",
+                    bin.display()
+                ),
+                _ => "kokoro selected but espeak-ng was not found; using say (run `sezit doctor`)"
+                    .to_string(),
+            },
         );
         return Box::new(say_engine(cfg));
     };

@@ -6,6 +6,14 @@ use std::path::{Path, PathBuf};
 
 /// Where Homebrew lives on Apple Silicon and Intel Macs.
 const BREW_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+/// Where MacPorts and Nix put programs.
+const OTHER_DIRS: [&str; 3] = [
+    "/opt/local/bin",
+    "/run/current-system/sw/bin",
+    "/nix/var/nix/profiles/default/bin",
+];
+/// The same under someone's own home folder.
+const HOME_DIRS: [&str; 3] = ["homebrew/bin", ".homebrew/bin", ".nix-profile/bin"];
 
 /// A program that is part of macOS, by its full path. Tests put stand-ins in
 /// the folder named by `SEZIT_TEST_TOOLS`.
@@ -19,11 +27,52 @@ pub fn system(path: &str) -> PathBuf {
 
 /// A program from Homebrew: its own folders first, then `PATH`.
 pub fn homebrew(name: &str) -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("SEZIT_TEST_TOOLS") {
+        return Some(Path::new(&dir).join(name)).filter(|p| p.is_file());
+    }
     find_in(
         name,
         &BREW_DIRS.map(Path::new),
         std::env::var_os("PATH").as_deref(),
     )
+}
+
+/// Every copy of a program that package managers install, best first. Looks
+/// beyond `PATH`, because an app opened from Finder has only the system's.
+pub fn everywhere(name: &str) -> Vec<PathBuf> {
+    if let Some(dir) = std::env::var_os("SEZIT_TEST_TOOLS") {
+        return Some(Path::new(&dir).join(name))
+            .filter(|p| p.is_file())
+            .into_iter()
+            .collect();
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for bin in BREW_DIRS {
+        dirs.push(bin.into());
+        // Installed, but not linked where programs are looked for.
+        if let Some(prefix) = Path::new(bin).parent() {
+            dirs.push(prefix.join("opt").join(name).join("bin"));
+        }
+    }
+    dirs.extend(OTHER_DIRS.map(PathBuf::from));
+    if let Some(home) = home.filter(|h| h.is_absolute()) {
+        dirs.extend(HOME_DIRS.map(|d| home.join(d)));
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&path));
+    }
+    let mut found: Vec<PathBuf> = Vec::new();
+    for p in dirs
+        .iter()
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join(name))
+    {
+        if p.is_file() && !found.contains(&p) {
+            found.push(p);
+        }
+    }
+    found
 }
 
 /// Relative `PATH` entries are skipped: they mean "the current project".
