@@ -285,10 +285,8 @@ pub fn offer_espeak(p: &dyn Prompter, installer: &dyn ModelInstaller) {
         p.warn(&format!("{problem} Homebrew installs it, and Homebrew is not on this Mac. Get it from https://brew.sh, then run `{command}`. {UNTIL}"));
         return;
     }
-    if !p.confirm(
-        &format!("{problem} {offer} with Homebrew now ({command})?"),
-        true,
-    ) {
+    p.warn(&problem);
+    if !p.confirm(&format!("{offer} with Homebrew now ({command})?"), true) {
         p.warn(&format!(
             "Skipped espeak-ng. Do it later with `{command}`. {UNTIL}"
         ));
