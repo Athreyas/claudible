@@ -86,6 +86,7 @@ if [ "$1" = espeak ]; then
   K=/opt/homebrew/opt/espeak-ng; nodata() { mv "$(cd $K && pwd -P)/share/espeak-ng-data" "$T/data.$RANDOM"; echo dog | /opt/homebrew/bin/espeak-ng -q --ipa; echo "      broken: exit $?"; }
   brew list espeak-ng >/dev/null 2>&1 && brew uninstall --ignore-dependencies espeak-ng
   cp target/release/sezit "$S"
+  if [ "$2" != app ]; then
   echo "== setup, new, espeak-ng missing, answer no"; VOICE='\033\[B\r' ESPEAK=n MODEL=y SAVE=n LOGIN=n N=30 tty "$S" setup; t "nothing installed without a yes" gone brew list espeak-ng
   mac "missing"
   echo "== doctor, answer yes"; ESPEAK=y tty "$S" doctor; natural "after doctor, no file edited"
@@ -95,9 +96,10 @@ if [ "$1" = espeak ]; then
   echo "== a leftover ESPEAK_DATA_PATH"; echo "{\"session_id\":\"a\",\"transcript_path\":\"$T/t.jsonl\",\"cwd\":\"/tmp\",\"hook_event_name\":\"Stop\"}" | ESPEAK_DATA_PATH=/nowhere "$S" speak; t "leftover data path: natural voice" w 25 nat_; hush
   echo "== settings with a voice and an engine that aren't there"; printf 'engine = "kokoro"\nkokoro_voice = "af_nobody"\nspeed = "fast"\n' > ~/.config/sezit/config.toml; natural "missing voice"; RESET=y tty "$S" doctor; eq "voice put right" "$("$S" config get kokoro_voice)" af_heart; cat ~/.config/sezit/config.toml | head -20
   printf 'engine = "piper"\nspeed = "fast"\n' > ~/.config/sezit/config.toml; mac "missing engine"; RESET=y tty "$S" doctor; eq "the rest stays" "$("$S" config get speed)" fast
+  else "$S" kokoro install </dev/null 2>&1 | tail -1; fi
   echo "== the app, espeak-ng missing"; "$S" config set engine kokoro; "$S" config set kokoro_voice af_heart; brew uninstall --ignore-dependencies espeak-ng; ESPEAK='n\r' tty packaging/app.sh --install; sleep 4; press "Use This Copy" 0 3; t "General says so" sees "natural voice isn't ready"; full general-missing; mac "app, missing" "$X"
-  press Install 0 2; full general-installing; t "installed by one press" w 180 gone sees "natural voice isn't ready"; natural "app, after Install" "$X"; full general-ready
-  echo "== the app, espeak-ng broken"; nodata; press "Check Now" 0 4; full general-broken; t "says it doesn't work" sees "doesn't work"; press Fix 0 2; t "Fix repairs it" w 180 has "All Good"; natural "app, after Fix" "$X"; full general-fixed
+  press Install 0 2; full general-installing; t "installed by one press" w 60 gone sees "natural voice isn't ready"; natural "app, after Install" "$X"; full general-ready
+  echo "== the app, espeak-ng broken"; nodata; press "Check Now" 0 4; full general-broken; t "says it doesn't work" sees "doesn't work"; press Fix 0 2; full general-fixing; sleep 40; ps -axo pid,etime,command | grep -i "[b]rew" | cut -c1-200; full general-later; tail -20 ~/.local/state/sezit/sezit.log | cut -c1-200; t "Fix repairs it" w 20 has "All Good"; natural "app, after Fix" "$X"; full general-fixed
   echo "== no Homebrew"; brew uninstall --ignore-dependencies espeak-ng; sudo mv /opt/homebrew/bin/brew "$T/brew"; sleep 3; t "app says Homebrew is missing" sees "Homebrew isn't on this Mac"; full general-no-brew; pane Voice; pic voice-no-brew
   VOICE='\r' SAVE=n LOGIN=n N=30 tty "$S" setup; ESPEAK=y N=5 tty "$S" doctor; mac "no Homebrew"
   sudo mv "$T/brew" /opt/homebrew/bin/brew; brew install -q espeak-ng >/dev/null 2>&1; natural "installed by hand in a terminal"; ESPEAK='y\r' tty packaging/app.sh | tail -3
