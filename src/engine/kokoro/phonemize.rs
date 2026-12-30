@@ -82,7 +82,14 @@ fn answers(bin: &Path) -> std::result::Result<(), String> {
     let r = match EspeakCli::new(bin.to_path_buf()).run_raw(SENTINEL) {
         Ok(ipa) if ipa.is_empty() => Err("it gives no sounds for a word".to_string()),
         Ok(_) => Ok(()),
-        Err(e) => Err(e.why),
+        // One line is enough: a missing library is reported at length.
+        Err(e) => Err(e
+            .why
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches('.')
+            .to_string()),
     };
     known.retain(|(p, ..)| p != bin);
     known.push((bin.to_path_buf(), changed, Instant::now(), r.clone()));

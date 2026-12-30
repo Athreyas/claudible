@@ -130,7 +130,10 @@ fn about_metadata() -> AboutMetadata {
         name: Some("Sezit".to_string()),
         version: Some(env!("CARGO_PKG_VERSION").to_string()),
         copyright: Some("Copyright \u{a9} 2026 Athreyas Yelishetti".to_string()),
-        credits: Some("Reads Claude Code\u{2019}s replies aloud.".to_string()),
+        credits: Some(format!(
+            "Reads Claude Code\u{2019}s replies aloud.\n{}",
+            crate::SAID
+        )),
         icon: tray_icon::menu::Icon::from_rgba(
             icon::about_rgba(),
             icon::ABOUT_SIZE,

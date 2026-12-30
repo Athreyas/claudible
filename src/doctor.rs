@@ -167,6 +167,9 @@ fn last_reply_line(paths: &Paths) -> String {
     match heard::last(paths).map(|h| h.outcome) {
         None => "No reply from Claude Code yet: ask it something, and restart sessions that were open before setup".to_string(),
         Some(Outcome::Read) => "The last reply from Claude Code was read aloud".to_string(),
+        Some(Outcome::StoodIn) => {
+            "The last reply from Claude Code was read aloud in the Mac's own voice, not the natural one".to_string()
+        }
         Some(Outcome::Muted) => "The last reply from Claude Code came while muted".to_string(),
         Some(Outcome::Nothing) => {
             "The last reply from Claude Code had nothing to read aloud".to_string()
@@ -313,6 +316,19 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
             )
             .with(Repair::Settings),
         );
+    }
+    if let Some(v) = config.as_ref().ok().map(|c| &c.kokoro_voice) {
+        let natural = crate::menubar::voices::kokoro_voices(paths, true);
+        if !natural.is_empty() && !natural.contains(v) {
+            out.push(
+                check(
+                    &format!("Natural voice \"{v}\" exists"),
+                    false,
+                    "Pick another under Voice in the menu, or run `sezit voices`",
+                )
+                .with(Repair::Settings),
+            );
+        }
     }
     if let Some(v) = config.as_ref().ok().and_then(|c| c.voice.as_ref()) {
         if !crate::menubar::voices::say_voice_exists(v) {
