@@ -32,6 +32,31 @@ has() { osascript -l JavaScript "$T/f.js" "$1" look | grep -q AX; }
 pane() { press "$1" 0 1; eq "pane $1" "$(se 'get title of window 1')" "$1"; }
 seed='{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"/usr/bin/true"}]}]}}'
 mkdir -p ~/.claude; echo "$seed" > ~/.claude/settings.json
+if [ "$1" = real ]; then
+  # The real Claude Code, with a stand-in for its API
+  full() { screencapture -x "$T/$1.png"; sips -Z 1100 -s format jpeg "$T/$1.png" --out "$T/$1.jpg" >/dev/null; echo "PIC $1 $(base64 -i "$T/$1.jpg" | tr -d '\n')"; }
+  sw_vers; npm install -g @anthropic-ai/claude-code >/dev/null 2>&1; claude --version
+  rm -f ~/.claude/settings.json; W=$RUNNER_TEMP/work; mkdir -p "$W"; W=$(cd "$W" && pwd -P); python3 .github/setup-claude.py "$HOME" stand-in "$W"
+  export ANTHROPIC_BASE_URL=http://127.0.0.1:8765 ANTHROPIC_API_KEY=stand-in CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 TERM=xterm-256color
+  python3 .github/stub.py 8765 & sleep 1; G=$PWD/.github
+  hush() { w 15 gone pgrep -x say; }
+  by() { local n=$1; shift; if w 10 pgrep -x say; then ok "$n"; echo "      by $(ps -o command= -p "$(ps -o ppid= -p "$(pgrep -x say | head -1)")")"; else no "$n"; full "silent-$((++SN))"; tail -5 ~/.local/state/*/*.log; fi; hush; }
+  ask() { (cd "$W" && claude -p "Say hello" </dev/null) >"$T/said" 2>&1; }
+  live() { (cd "$W" && python3 "$G/live.py" "$T/go" "$T/live.out") & w 20 test -f "$T/go.ready"; }
+  A=/Applications/Sezit.app; X=$A/Contents/MacOS/sezit
+  time cargo install claudible --version 0.1.0-rc.4 --locked >/dev/null 2>&1; ~/.cargo/bin/claudible setup </dev/null 2>&1 | tail -4; (~/.cargo/bin/claudible menubar >/dev/null 2>&1 &); sleep 2
+  ask; cat "$T/said"; by "the old Claudible reads a reply"
+  live; touch "$T/go"; by "and in an open session"
+  if [ "$2" = cargo ]; then cp target/release/sezit ~/.cargo/bin/sezit; ~/.cargo/bin/sezit setup </dev/null 2>&1 | tail -12; ask; by "0.1.0's way: reads a reply after setup"; touch "$T/go"; by "0.1.0's way: also in the open session"; fi
+  packaging/app.sh --install 2>&1 | tail -2; sleep 5; full opened; ask; by "app open, nothing pressed: a reply"
+  has "Use This Copy" && press "Use This Copy" 0 2; has "Move Over" && press "Move Over" 0 3; has "Connect" && press Connect 0 2; full connected; grep '"command"' ~/.claude/settings.json; t "says connected" sees "Connected"
+  ask; by "app connected: a reply in a new session"; touch "$T/go"; by "app connected: a reply in the open session"
+  "$X" config set archive_enabled true; "$X" config get archive_dir; ask; by "with transcripts saved"; full transcripts; ls -R ~/Documents | tail -4; "$X" config set archive_enabled false
+  "$X" config set engine kokoro; ask; by "natural voice chosen but not there"; "$X" config set engine say
+  for m in everything summary; do "$X" config set read_mode $m; ask; by "reading: $m"; done; "$X" config set read_mode final
+  "$X" doctor; "$X" mute; ask; w 4 pgrep -x say && no "muted is silent" || ok "muted is silent"; full muted; "$X" unmute; "$X" doctor | grep -i mute
+  touch "$T/go.quit"; sleep 2; cat ~/.local/state/sezit/sezit.log; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
+fi
 if [ "$1" = ship ]; then
   full() { screencapture -x "$T/$1.png"; sips -Z 1100 -s format jpeg "$T/$1.png" --out "$T/$1.jpg" >/dev/null; echo "PIC $1 $(base64 -i "$T/$1.jpg" | tr -d '\n')"; }
   brew list espeak-ng >/dev/null 2>&1 && echo "note: espeak-ng is already here from Homebrew"; which cmake
