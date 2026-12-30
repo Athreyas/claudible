@@ -34,7 +34,7 @@ serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 sysinfo = "0.40.5"
 toml = "0.8"
-zip = { version = "2", default-features = false }
+zip = { version = "9", default-features = false }
 # native-certs: trust the macOS keychain (work networks that inspect HTTPS
 # install their own root there); proxy-from-env: honour HTTPS_PROXY.
 ureq = { version = "2", default-features = false, features = ["tls", "native-certs", "proxy-from-env"] }
@@ -51,4 +51,4 @@ objc2 = "0.6"
 
 [dev-dependencies]
 tempfile = "3"
-tiny_http = "0.12.0"
+tiny_http = "0.12.2"

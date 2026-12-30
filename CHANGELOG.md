@@ -19,9 +19,8 @@ First full release: `cargo install sezit`, with no version to type.
 - One Voice list instead of separate Voice and Engine submenus. Choosing a voice switches to its engine, and Play Sample is in the same place.
 - Kokoro is switched on when its download finishes, not before, so a failed download leaves your voice alone.
 - A new, much shorter README, which says who Sezit is for now that Claude Code has voice calls of its own on some plans. The details moved to `docs/guide.md`, and the prompts for Claude Code to `docs/claude-prompts.md`.
-- Setup and the About window tell you how to say the name: SEZ-it, just like "says it".
+- Setup and the About window tell you how to say the name: SEZ-it, just like "says it". `sezit say-test` and Play Sample say it that way too.
 - `sezit` on its own prints the help, and says to run `sezit setup` if you haven't yet. It used to print nothing.
-- `sezit say-test` and Play Sample say the name as "says it".
 
 ### Fixed
 
@@ -53,6 +52,7 @@ First full release: `cargo install sezit`, with no version to type.
 - Replies reach `say` through a pipe instead of its arguments, which other accounts on the same Mac could see while it spoke. Speech commands (`[[...]]`) in a reply are read as text.
 - `sezit kokoro install --from` checks the copy it installs, not the original.
 - Log files made by the menu-bar app are readable by you only, like the rest.
+- The libraries it's built from are current. The one that opens the Kokoro voices file moved to a version without the known problems of the old one. Sezit used none of the parts they were in.
 
 ## [0.1.0-rc.4] - 2026-12-15
 
