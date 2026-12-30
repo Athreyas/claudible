@@ -152,9 +152,24 @@ No icon in the menu bar? If your menu bar is full, macOS parks overflow status i
 - **Speed**: Slow, Normal, Fast, Faster.
 - **Read Aloud**: Final Answer, Everything Since My Prompt or Short Summary, and whether to announce skipped code.
 - **Save Transcripts** and **Open at Login**.
+- **Settings…** (⌘, while the menu is open) opens the [settings window](#settings-window).
 - **Check for Problems**, **About Claudible**, **Quit Claudible**.
 
 The menu and `claudible` commands read and write the same files, so a `claudible mute` in a terminal is reflected in the menu.
+
+<a id="settings-window"></a>
+
+### Settings window
+
+A native window with every setting, for when you would rather not use a terminal:
+
+- **General**: open at login, connect or reconnect Claude Code, a health check (the same as `claudible doctor`), and uninstall.
+- **Voice**: every voice with a Play button, so you can hear one before you choose it, plus the natural voices' download and the speed.
+- **Reading**: what is read aloud, how long a short summary is, whether skipped code is announced, and saved transcripts and their folder.
+- **Shortcuts**: click a shortcut and press the new keys.
+- **Updates**: the version you have, and a newer one when there is one.
+
+The window, the menu and the command line all change the same settings file, so use whichever you like.
 
 <a id="voices"></a>
 
@@ -182,7 +197,7 @@ While the menu-bar app runs, these work from any app:
 | ⌃⌥R (`ctrl+alt+r`) | Repeat the last reply | `shortcut_repeat` |
 | ⌃⌥M (`ctrl+alt+m`) | Mute / unmute | `shortcut_mute` |
 
-Change one with `claudible config set shortcut_stop cmd+shift+f5`, or turn it off with `claudible config set shortcut_stop off`. A shortcut is modifiers (`ctrl`, `alt`/`option`, `shift`, `cmd`) plus one key (a letter, digit or F1 to F12), and must include `ctrl`, `alt` or `cmd`. The menu bar picks up changes within a second. If another app already owns a combination, claudible shows a notification and skips it.
+Change one in Settings, under Shortcuts, or with `claudible config set shortcut_stop cmd+shift+f5`. In a terminal, `claudible config set shortcut_stop off` turns it off. A shortcut is modifiers (`ctrl`, `alt`/`option`, `shift`, `cmd`) plus one key (a letter, digit or F1 to F12), and must include `ctrl`, `alt` or `cmd`. The menu bar picks up changes within a second. If another app already owns a combination, claudible shows a notification and skips it.
 
 <a id="upgrade"></a>
 
@@ -339,7 +354,7 @@ This will remove claudible's two hooks from ~/.claude/settings.json, plus the lo
 
 ## ⚙️ Configuration
 
-Settings live in `~/.config/claudible/config.toml` and are shared by the CLI and the menu bar. Change them with `claudible config set <key> <value>` or from the menu. Unknown keys in the file are ignored; a missing file means defaults.
+Settings live in `~/.config/claudible/config.toml` and are shared by the CLI and the menu bar. Change them with `claudible config set <key> <value>` or in the [settings window](#settings-window). Unknown keys in the file are ignored; a missing file means defaults.
 
 <details>
 <summary>All settings and allowed values</summary>
