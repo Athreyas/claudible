@@ -240,7 +240,7 @@ This will install claudible (it makes Claude Code speak its replies) and add two
 3. Warn me first: the install compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes. Run it with a long timeout or in the background, and tell me while it runs. Try these in order and stop at the first that works:
    a. cargo install claudible
    b. cargo install --git https://github.com/Athreyas/claudible --tag v0.1.0
-   c. With my OK: git clone https://github.com/Athreyas/claudible /tmp/claudible-src && cargo install --path /tmp/claudible-src
+   c. With my OK: src=$(mktemp -d) && git clone https://github.com/Athreyas/claudible "$src" && cargo install --path "$src"
 4. Run: claudible setup </dev/null
    It skips all four questions, keeps the current engine, and still installs the two hooks with a backup at ~/.claude/settings.json.claudible-bak (created only if a settings.json existed and no backup existed yet).
 5. Show me the hooks section of ~/.claude/settings.json again as the "after", and point out the two new hooks.

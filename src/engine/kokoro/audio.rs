@@ -85,7 +85,12 @@ const STALE: Duration = Duration::from_secs(600);
 
 impl AfplayPlayer {
     pub fn new(dir: PathBuf) -> Self {
-        Self::with_program(dir, "afplay".into())
+        Self::with_program(
+            dir,
+            crate::tools::system("/usr/bin/afplay")
+                .to_string_lossy()
+                .into(),
+        )
     }
 
     pub fn with_program(dir: PathBuf, program: String) -> Self {

@@ -1,6 +1,6 @@
 use claudible::config::{Config, EngineKind};
 use claudible::engine::kokoro::audio::{write_wav, AfplayPlayer, SAMPLE_RATE};
-use claudible::engine::kokoro::phonemize::{find_espeak_in, EspeakCli, Phonemizer};
+use claudible::engine::kokoro::phonemize::{EspeakCli, Phonemizer};
 use claudible::engine::kokoro::tokens::{split_phonemes, tokenize, MAX_TOKENS};
 use claudible::engine::kokoro::voices::{list_voices, Styles, VoiceFile};
 use claudible::engine::kokoro::{select_engine, select_engine_with, KokoroEngine, Player, Synth};
@@ -220,19 +220,6 @@ fn select_engine_returns_say_when_configured_say() {
     let engine = select_engine(&Config::default(), &paths);
     assert_eq!(engine.name(), "say");
     assert_eq!(log_text(&paths), "");
-}
-
-#[test]
-fn find_espeak_in_checks_path_then_extra_dirs() {
-    let a = TempDir::new().unwrap();
-    let b = TempDir::new().unwrap();
-    assert!(find_espeak_in(Some(a.path().as_os_str()), &[]).is_none());
-    let p = fake_espeak(b.path(), "true");
-    assert_eq!(
-        find_espeak_in(Some(a.path().as_os_str()), &[b.path()]),
-        Some(p.clone())
-    );
-    assert_eq!(find_espeak_in(Some(b.path().as_os_str()), &[]), Some(p));
 }
 
 // ---------- config validation ----------

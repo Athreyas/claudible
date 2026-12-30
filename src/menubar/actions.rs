@@ -107,12 +107,7 @@ impl Spawner for RealSpawner {
     }
 
     fn run_wait(&self, bin: &Path, args: &[&str], log: &Path) -> Result<()> {
-        let open = || {
-            std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(log)
-        };
+        let open = || crate::log::open(log);
         let mut cmd = Command::new(bin);
         cmd.args(args).stdin(Stdio::null());
         // `upgrade` stops this app and must outlive it.

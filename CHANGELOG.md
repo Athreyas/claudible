@@ -45,6 +45,13 @@ First full release: `cargo install claudible`, with no version to type.
 - The log no longer grows without limit.
 - `CLAUDE_CONFIG_DIR` is honoured, for those who moved Claude Code's folder.
 
+### Security
+
+- `say`, `afplay` and `launchctl` are run by their full macOS paths, and Homebrew programs from Homebrew's own folders first. Folders in `PATH` that are relative are ignored, so a project folder can't supply a program that claudible then runs.
+- Replies reach `say` through a pipe instead of its arguments, which other accounts on the same Mac could see while it spoke. Speech commands (`[[...]]`) in a reply are read as text.
+- `claudible kokoro install --from` checks the copy it installs, not the original.
+- Log files made by the menu-bar app are readable by you only, like the rest.
+
 ## [0.1.0-rc.4] - 2026-12-15
 
 ### Added

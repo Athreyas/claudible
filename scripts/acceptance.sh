@@ -30,11 +30,11 @@ mkdir -p "$CLAUDIBLE_HOME" "$CLAUDE_HOME" "$scratch/bin"
 # wait so a reading is "in progress" for the stop check.
 cat > "$scratch/bin/say" <<FAKE
 #!/bin/sh
-{ printf '%s\n' "--- call"; for a in "\$@"; do printf '%s\n' "\$a"; done; } >> "$scratch/say.log"
+{ printf '%s\n' "--- call"; for a in "\$@"; do printf '%s\n' "\$a"; done; cat; echo; } >> "$scratch/say.log"
 if [ -f "$scratch/say.slow" ]; then sleep 20; fi
 FAKE
 chmod +x "$scratch/bin/say"
-export PATH="$scratch/bin:$PATH"
+export CLAUDIBLE_TEST_TOOLS="$scratch/bin"
 
 bin="$root/target/release/claudible"
 # Set ACCEPTANCE_REBUILD=1 to force a fresh release build (otherwise an existing
