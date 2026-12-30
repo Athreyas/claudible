@@ -1,5 +1,5 @@
 # Answers sezit's questions the way a person at a terminal would.
-set timeout 600
+set timeout 240
 set done {}
 proc once {k} { global done env; if {[lsearch $done $k] < 0 && [info exists env($k)]} { lappend done $k; sleep 0.6; send -- [subst $env($k)] } }
 spawn -noecho {*}$argv
@@ -13,6 +13,7 @@ expect {
   "Connect Claude Code to this copy" { once HOOKS; exp_continue }
   "Reset the settings that" { once RESET; exp_continue }
   "Download the natural voices" { once MODEL; exp_continue }
+  timeout { puts "== nobody answered" }
   eof {}
 }
 lassign [wait] a b c d
