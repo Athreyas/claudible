@@ -21,6 +21,7 @@ pub trait Prompter {
     /// The opening title.
     fn banner(&self) {
         self.info("Welcome to sezit: it makes Claude Code speak its replies.");
+        self.info(crate::SAID);
     }
     /// Start of a numbered section.
     fn step(&self, _n: usize, _total: usize, _title: &str) {}
@@ -120,6 +121,7 @@ impl Prompter for TtyPrompter {
             style(concat!("v", env!("CARGO_PKG_VERSION"))).dim()
         );
         println!("  {}", style("Give Claude Code a voice.").italic());
+        println!("  {}", style(crate::SAID).dim());
         println!("  {rule}");
     }
 
