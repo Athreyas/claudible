@@ -81,7 +81,7 @@ pub fn updates(s: &MenuState) -> Offer {
                 Some(("Check Again", Action::CheckUpdates)),
             ),
             UpdateCheck::Failed => offer(
-                "crates.io did not answer. Check the internet connection.",
+                "Couldn't look up the newest version. Try again later.",
                 Some(("Try Again", Action::CheckUpdates)),
             ),
         },
