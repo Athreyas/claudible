@@ -8,7 +8,7 @@ use super::panes::{self, Offer};
 use super::voices::{kokoro_label, kokoro_split, SYSTEM_DEFAULT};
 use crate::config::{EngineKind, ReadMode, Speed};
 use crate::shortcuts::{self, Shortcuts};
-use crate::upgrade::{cargo_home, install_kind};
+use crate::upgrade::this_install;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
 use objc2::{
@@ -966,11 +966,10 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
 }
 
 fn confirm_uninstall(mtm: MainThreadMarker) -> bool {
-    let mut text = "Claude Code stops reading replies aloud, the settings are removed, and the app quits. Saved transcripts and downloaded voices stay.".to_string();
-    if let Some(command) = installed().1 {
-        text +=
-            &format!("\n\nTo remove the program as well, run `{command}` in Terminal afterwards.");
-    }
+    let text = format!(
+        "Claude Code stops reading replies aloud, the settings are removed, and the app quits. Saved transcripts and downloaded voices stay.\n\nTo remove the program as well, {} afterwards.",
+        panes::installed_with(&this_install()).1
+    );
     let alert = NSAlert::new(mtm);
     alert.setAlertStyle(NSAlertStyle::Warning);
     alert.setMessageText(&NSString::from_str(&format!("Uninstall {TITLE}?")));
@@ -980,12 +979,6 @@ fn confirm_uninstall(mtm: MainThreadMarker) -> bool {
     yes.setKeyEquivalent(&NSString::from_str("")); // Return must not remove anything
     alert.addButtonWithTitle(&NSString::from_str("Cancel"));
     alert.runModal() == NSAlertFirstButtonReturn
-}
-
-/// How this program was installed, and what removes it.
-fn installed() -> (&'static str, Option<&'static str>) {
-    let exe = std::env::current_exe().and_then(|p| p.canonicalize());
-    panes::installed_with(&install_kind(&exe.unwrap_or_default(), &cargo_home()))
 }
 
 fn reading_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
@@ -1269,7 +1262,7 @@ fn updates_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
     left.addArrangedSubview(&words);
     pane.addArrangedSubview(&ui.rows(&[&*ui.row(&left, Some(&go))]));
 
-    let how = ui.label(installed().0);
+    let how = ui.label(panes::installed_with(&this_install()).0);
     how.setTextColor(Some(&NSColor::secondaryLabelColor()));
     pane.addArrangedSubview(&ui.rows(&[
         &*ui.switch(
@@ -1281,6 +1274,35 @@ fn updates_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         &*ui.row(&ui.label("Installed with"), Some(&how)),
     ]));
     pane
+}
+
+/// Alerts show it. Without an app bundle, macOS would use a plain folder.
+fn use_app_icon(mtm: MainThreadMarker) {
+    if let Some(image) = app_image(256) {
+        // SAFETY: a live image.
+        unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
+    }
+}
+
+/// The app was opened from a place it won't stay: say where it belongs.
+pub fn ask_to_move() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    use_app_icon(mtm);
+    let alert = NSAlert::new(mtm);
+    alert.setMessageText(&NSString::from_str(&format!(
+        "Move {TITLE} to your Applications folder"
+    )));
+    alert.setInformativeText(&NSString::from_str(
+        "Claude Code has to find it there. Drag it into Applications, then open it again.",
+    ));
+    alert.addButtonWithTitle(&NSString::from_str("Quit"));
+    #[allow(deprecated)] // as in `open`
+    app.activateIgnoringOtherApps(true);
+    alert.runModal();
 }
 
 /// The window. Closing it only hides it, so it reopens on the same pane.
@@ -1309,11 +1331,7 @@ impl SettingsWindow {
             home,
             refresh: RefCell::default(),
         });
-        // Alerts show it; without an app bundle, macOS would use a plain folder.
-        if let Some(image) = app_image(256) {
-            // SAFETY: a live image.
-            unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
-        }
+        use_app_icon(mtm);
         let rows = Rc::default();
         let panes = Panes::new(mtm);
         panes.setTabStyle(NSTabViewControllerTabStyle::Toolbar);

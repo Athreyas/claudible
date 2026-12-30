@@ -15,6 +15,10 @@ The first build downloads a prebuilt ONNX Runtime (via the `ort` crate), so it n
 
 `cargo test` needs the git checkout: the packaged crate on crates.io does not include `tests/` (the tests are excluded from the package).
 
+## The Mac app
+
+`packaging/app.sh` puts the program in a Mac app under `target`, and `packaging/app.sh --install` also copies it to Applications and opens it. It uses no certificate. Its settings are the same files the command line uses.
+
 ## Ignored tests
 
 A few tests need real external pieces and are marked `#[ignore]`, so `cargo test` and CI skip them:

@@ -415,6 +415,10 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
         }),
         Action::Connect => {
             hooks::install(&paths.claude_settings, &ctx.bin)?;
+            if login_item::is_enabled(&paths.launch_agents) {
+                // It may still start the copy that was connected before.
+                login_item::add(&paths.launch_agents, &ctx.bin)?;
+            }
             put(&HEALTH, Health::Unknown);
             Ok(Outcome::Connected)
         }

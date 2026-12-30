@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod bundle;
 pub mod clean;
 pub mod config;
 pub mod deps;
