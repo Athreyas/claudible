@@ -31,9 +31,9 @@ pane() { press "$1" 0 1; eq "pane $1" "$(se 'get title of window 1')" "$1"; }
 seed='{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"/usr/bin/true"}]}]}}'
 mkdir -p ~/.claude; echo "$seed" > ~/.claude/settings.json
 "$B" menubar >"$T/log" 2>&1 & sleep 3
-tray; screencapture -x "$T/m.png"; sips -c 520 700 --cropOffset 0 1220 -s format jpeg "$T/m.png" --out "$T/m.jpg" >/dev/null 2>&1; echo "PIC menu $(base64 -i "$T/m.jpg" | tr -d '\n')"
+tray; screencapture -x "$T/m.png"; sips -Z 1400 -s format jpeg "$T/m.png" --out "$T/m.jpg" >/dev/null 2>&1; echo "PIC menu $(base64 -i "$T/m.jpg" | tr -d '\n')"
 key 'key code 53'
-menu "Settings"
+menu "Settings"; w 5 test "$(se 'count of windows')" = 1
 eq "one window" "$(se 'count of windows')" 1; eq "opens on General" "$(se 'get title of window 1')" General
 if [ "$1" = voice ]; then
   osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 1
@@ -51,6 +51,7 @@ else
   press "Open at Login"; t "login item on" test -f ~/Library/LaunchAgents/com.claudible.menubar.plist; press "Open at Login"; t "login item off" gone test -f ~/Library/LaunchAgents/com.claudible.menubar.plist
   press "Check Now" 0 3; t "all good" has "All Good"; pic general
   pane Voice; pic voice
+  osascript -l JavaScript -e "const w=Application('System Events').processes.byName('claudible').windows[0]; const out=[]; const f=(e)=>{for(const c of e.uiElements()){ if(c.role()==='AXButton'&&out.length<14) out.push(JSON.stringify([c.title(),c.description(),c.name(),c.help(),c.attributes.name().join(' ')])); f(c)}}; f(w); out.slice(3,9).join('\n')"
   press "Play a sample of Samantha" 0 .5; t "sample plays" w 5 pgrep -x say; pic playing; eq "not chosen by playing" "$(C voice)" none
   press "Stop the sample of Samantha"; t "sample stops" w 3 gone pgrep -x say; t "Play is back" has "Play a sample of Samantha"
   press Samantha; eq "voice chosen" "$(C voice)" Samantha; press Fast; eq "speed chosen" "$(C speed)" fast
