@@ -352,7 +352,8 @@ fn say_test(paths: &Paths, voice: Option<String>) {
         }
     }
     hint(&cfg, paths);
-    speak_detached(paths, &cfg, "This is sezit speaking.", "say-test");
+    // Spelled the way the name is said: voices make other things of "Sezit".
+    speak_detached(paths, &cfg, "This is says it, speaking.", "say-test");
 }
 
 fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {

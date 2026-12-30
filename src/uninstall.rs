@@ -62,6 +62,7 @@ pub fn run_uninstall(
     // Only named files, so a user archive living under these dirs survives.
     for f in [
         &paths.config_file,
+        &paths.config_file.with_extension("toml.broken"),
         &paths.mute_flag,
         &paths.state_dir.join("speaking.pid"),
         &paths.state_dir.join("speaking.lock"),

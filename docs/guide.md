@@ -1,4 +1,6 @@
-# The sezit guide
+# The Sezit guide
+
+Sezit is said SEZ-it, just like "says it".
 
 Everything the [README](../README.md) leaves out: what setup changes, every
 command and setting, where files live, the limits, and how to fix problems.
@@ -48,12 +50,6 @@ Pick the first option that works:
    ```sh
    git clone https://github.com/Athreyas/sezit && cd sezit && cargo install --path .
    ```
-
-Then, only if you want the Kokoro voice:
-
-```sh
-brew install espeak-ng
-```
 
 The build compiles ONNX Runtime bindings and the menu-bar crates and takes several minutes.
 
@@ -148,7 +144,7 @@ Change one with `sezit config set shortcut_stop cmd+shift+f5`, or turn it off wi
 | `sezit kokoro install [--from <dir>]` | Download the Kokoro model (about 350 MB), or with `--from` install the two files from a folder you already have (checked by SHA-256). Then run `sezit config set engine kokoro` to use it. |
 | `sezit upgrade [--check]` | Install the newest release over this one and restart the menu-bar app. `--check` only says whether one exists. |
 | `sezit kokoro status` | Show whether the model is installed and where. |
-| `sezit doctor` | Check hooks, engine, model, permissions and other speakers. Prints a fix for each problem and exits non-zero if any check fails. |
+| `sezit doctor` | Check hooks, engine, model, permissions and other speakers, and say what became of the last reply. Prints a fix for each problem, offers in a terminal to do it, and exits non-zero if any check still fails. |
 | `sezit uninstall [--purge] [--restore-backup]` | Remove hooks, login item and sezit's own files (see [Uninstall](#uninstall)). |
 
 `sezit --help` and `sezit <command> --help` list the same options.
@@ -179,10 +175,10 @@ Settings live in `~/.config/sezit/config.toml` and are shared by the CLI and the
 
 | What | Where |
 |---|---|
-| Settings | `~/.config/sezit/config.toml` |
+| Settings | `~/.config/sezit/config.toml` (and `config.toml.broken`, the old file, if a setting had to be reset) |
 | Mute flag (the file exists while muted) | `~/.config/sezit/muted` |
 | Kokoro model files | `~/.local/share/sezit/models/` |
-| Log, last reply, speaker pid | `~/.local/state/sezit/` (`sezit.log`, `last.txt`, `speaking.pid`) |
+| Log, last reply, what became of it, speaker pid | `~/.local/state/sezit/` (`sezit.log`, `last.txt`, `heard.json`, `speaking.pid`) |
 | Hooks and backup | `~/.claude/settings.json`, `~/.claude/settings.json.sezit-bak` |
 | Login item | `~/Library/LaunchAgents/` (only if you enabled it) |
 | Transcripts (opt-in) | `~/Documents/sezit/transcripts/<project>/<date>-<session>.md` by default |
@@ -225,7 +221,7 @@ Then restart any open Claude Code session, because it may still use the old hook
 ## Requirements and honest limits
 
 - **Apple Silicon Macs only.** Intel Macs are not supported in v0.1: release builds are `aarch64-apple-darwin` only, and `sezit doctor` flags an unsupported CPU. Only macOS 15 and 26.7 on Apple Silicon have been tested. Apple Silicon Macs need macOS 11 or newer, which is also the default deployment target the Rust compiler uses for `aarch64-apple-darwin`, but whether sezit and its dependencies work on every version from 11 up has not been checked.
-- **espeak-ng is required only for the Kokoro voice.** `sezit setup` offers to install it with Homebrew (`brew install espeak-ng`); without Homebrew, install that first from https://brew.sh. The default system voice needs nothing extra.
+- **espeak-ng is required only for the Kokoro voice.** `sezit setup` tries it, and offers to have Homebrew install or repair it (`brew install espeak-ng`); without Homebrew, install that first from https://brew.sh. The default system voice needs nothing extra.
 - **Kokoro needs a one-time download of about 350 MB** (a 326 MB model and a 28 MB voices file) from github.com. Files are checked against SHA-256 hashes pinned in the program.
 - **Kokoro is slow to start.** Loading the model and producing the first audio took about 0.75 to 0.9 s in five runs on one Apple Silicon machine (dev/test build, warm file cache; warm runs about 0.42 to 0.47 s in the same test); your numbers will vary, and a first run after boot that reads the 326 MB model from disk may be slower. Because the Stop hook runs sezit in a short-lived process, that cost is paid on **every reply** while Kokoro is selected. A warm background process that keeps the model loaded is future work.
 - **Kokoro runs on the CPU only** (ONNX Runtime with only the CPU execution provider; no GPU or Neural Engine acceleration is used).

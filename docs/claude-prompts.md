@@ -37,12 +37,12 @@ This will install sezit (it makes Claude Code speak its replies) and add two hoo
 This will switch sezit from the macOS system voice to the optional Kokoro voice: it downloads about 350 MB (a 326 MB model and a 28 MB voices file) from github.com, and changes the "engine" setting in ~/.config/sezit/config.toml. Ask me before you install anything with brew and before anything destructive.
 
 1. Run: sezit config get engine   (tell me the current value, so we can switch back).
-2. Check whether espeak-ng is installed: ls /opt/homebrew/bin/espeak-ng (do not rely on which: sezit also searches a few other folders, and sezit doctor reports the result after step 4). If it is missing, ask me before running: brew install espeak-ng
+2. Tell me that Kokoro also needs a small program called espeak-ng. Step 5 checks it.
 3. Ask me to confirm the 350 MB download, then run: sezit kokoro install
    The download takes a while: run it with a long timeout or in the background and tell me. If it times out, running it again is safe because the download resumes.
    Then: sezit kokoro status
 4. Run: sezit config set engine kokoro
-5. Run: sezit doctor (it checks that espeak-ng is found), then: sezit say-test
+5. Run: sezit doctor (it tries espeak-ng on a word). If it says that espeak-ng is missing or doesn't work, ask me before you run the brew command it prints, then run sezit doctor again. Then: sezit say-test
    Ask me whether I heard it.
 6. Tell me the trade-off plainly: each reply is spoken by a short-lived process that loads the model every time, which took about 0.75 to 0.9 s in the maintainer's measurements on one Apple Silicon machine (dev/test build, warm file cache; it may differ on mine, and a first run after boot may be slower). If Kokoro ever fails, sezit falls back to the system voice and logs why.
 7. Tell me how to go back: sezit config set engine say
@@ -90,7 +90,7 @@ This will diagnose why sezit is silent or reads replies twice. It only reads sta
 1. Run: sezit doctor   and report every line, including the fix it prints for any failing check.
 2. Check the mute flag: the file ~/.config/sezit/muted exists while muted (ls ~/.config/sezit/muted). The menu-bar icon has a slash through it in that state. If I am muted, ask me, then run: sezit unmute
 3. Run: sezit say-test   and ask me whether I heard it.
-4. Read the end of the log: tail -n 30 ~/.local/state/sezit/sezit.log   (hooks never print into Claude Code, so failures go there). If Kokoro is selected but espeak-ng or the model is missing, sezit falls back to the system voice; tell me.
+4. Read the end of the log: tail -n 30 ~/.local/state/sezit/sezit.log   (hooks never print into Claude Code, so failures go there). If Kokoro is selected but espeak-ng or the model is missing or broken, sezit falls back to the system voice; tell me. Doctor also says what became of the last reply, and whether settings of mine or my organization's keep Claude Code from running hooks. Never change an organization's settings.
 5. Double reading: doctor reports "No other speakers that would double-read" as failed when an older speaker hook (such as an old script) is still in ~/.claude/settings.json. Show me that hook and its command. Do NOT remove it on your own. If I agree, I will run sezit setup in my own terminal and accept the removal question (a backup of settings.json from before sezit's first install is kept at settings.json.sezit-bak), or you may remove just that one hook entry after showing me the exact before and after and getting my explicit OK. (Doctor's own fix line assumes a terminal.)
 6. Re-run sezit doctor and report the result.
 ```

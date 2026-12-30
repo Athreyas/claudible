@@ -4,11 +4,11 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-30
 
 First full release: `cargo install sezit`, with no version to type.
 
-**Claudible is now called Sezit**, because the old name leaned too close to Claude's own. It's the same project, and the version numbers carry on. The release candidates below were published as `claudible`, and they keep that name here.
+**Claudible is now called Sezit** (SEZ-it, just like "says it"), because the old name leaned too close to Claude's own. It's the same project, and the version numbers carry on. The release candidates below were published as `claudible`, and they keep that name here.
 
 ### Changed
 
@@ -20,6 +20,7 @@ First full release: `cargo install sezit`, with no version to type.
 - Kokoro is switched on when its download finishes, not before, so a failed download leaves your voice alone.
 - A new, much shorter README, which says who Sezit is for now that Claude Code has voice calls of its own on some plans. The details moved to `docs/guide.md`, and the prompts for Claude Code to `docs/claude-prompts.md`.
 - `sezit` on its own prints the help, and says to run `sezit setup` if you haven't yet. It used to print nothing.
+- `sezit say-test` and Play Sample say the name as "says it".
 
 ### Fixed
 
