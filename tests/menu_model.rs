@@ -379,22 +379,37 @@ fn update_row_tops_the_menu_and_tracks_the_job() {
 }
 
 #[test]
-fn espeak_row_when_kokoro_ready_but_espeak_missing() {
+fn natural_voices_appear_only_once_espeak_works() {
     use sezit::menubar::actions::JobStatus;
     let mut s = state();
     s.engine = EngineKind::Kokoro;
     s.model_installed = true;
     s.kokoro_voices = KOKORO_ENGLISH.iter().map(|v| v.to_string()).collect();
     assert!(build(&s)
-        .entry("Install espeak-ng for These Voices")
+        .entry("Install espeak-ng for Natural Voices")
         .is_none());
     s.espeak_missing = true;
     let m = build(&s);
-    let row = m.entry("Install espeak-ng for These Voices").unwrap();
+    let row = m.entry("Install espeak-ng for Natural Voices").unwrap();
     assert_eq!(row.action, Action::InstallEspeak);
     assert!(labels(m.submenu("Voice").unwrap())
-        .contains(&"Install espeak-ng for These Voices".to_string()));
+        .contains(&"Install espeak-ng for Natural Voices".to_string()));
     assert!(m.tooltip.contains("espeak-ng"));
+    let voice = labels(m.submenu("Voice").unwrap());
+    assert!(!voice.contains(&"More Natural Voices >".to_string()));
+    assert!(m
+        .submenu("Voice")
+        .unwrap()
+        .iter()
+        .any(|i| matches!(i, Item::Header(l) if l.contains("Is Still Your Choice"))));
+    assert_eq!(s.engine, EngineKind::Kokoro, "the choice stays");
+    // The same with a system voice, and before the voices are downloaded.
+    s.engine = EngineKind::Say;
+    s.model_installed = false;
+    let m = build(&s);
+    assert!(m.entry("Install espeak-ng for Natural Voices").is_some());
+    assert!(m.entry("Download Natural Voices (350 MB)").is_none());
+    s.model_installed = true;
     s.espeak_job = JobStatus::Running;
     assert!(
         !build(&s)
@@ -405,7 +420,7 @@ fn espeak_row_when_kokoro_ready_but_espeak_missing() {
     s.espeak_job = JobStatus::Idle;
     s.espeak_broken = true;
     let m = build(&s);
-    let row = m.entry("Repair espeak-ng for These Voices").unwrap();
+    let row = m.entry("Repair espeak-ng for Natural Voices").unwrap();
     assert_eq!(row.action, Action::InstallEspeak);
     s.no_brew = true;
     let m = build(&s);
