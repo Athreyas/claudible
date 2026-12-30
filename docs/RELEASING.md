@@ -8,7 +8,7 @@ Nothing here is automatic except what `.github/workflows/release.yml` does when 
 2. **Version bump.** Edit `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` updates, move the `Unreleased` heading in `CHANGELOG.md` to the version and date, commit.
 3. **Dry-run the crate.** `cargo publish --dry-run` (builds the packaged crate; uploads nothing). `cargo package --list` shows what ships (`tests/` and `docs/` are excluded).
 4. **Tag.** `git tag -a v<version> -m "sezit <version>" && git push origin v<version>` (e.g. `v0.1.0`, or `v0.2.0-rc.1` for a release candidate). The tag must equal the `Cargo.toml` version prefixed with `v`, or the workflow fails early. Tags containing a `-` are marked as GitHub pre-releases by the workflow.
-5. **Wait for the Release workflow.** It builds `aarch64-apple-darwin`, signs and notarizes if secrets are set, and creates a GitHub Release with `sezit-<version>-aarch64-apple-darwin.tar.gz` and its `.sha256`.
+5. **Wait for the Release workflow.** It builds `aarch64-apple-darwin`, signs and notarizes if secrets are set, and creates a GitHub Release with `sezit-<version>-aarch64-apple-darwin.tar.gz` and its `.sha256`. With all six secrets it also adds the Mac app, `Sezit-<version>.dmg`, and espeak-ng's source.
 6. **Update the formula** (see below) and push it to the tap. Skip this for release candidates, and until the tap exists.
 7. **Publish to crates.io** (see below).
 8. **Smoke test** (see below).
@@ -33,6 +33,8 @@ To enable signing and notarization:
 | `APPLE_APP_SPECIFIC_PASSWORD` | the app-specific password from step 2 |
 
 Signing runs when the first three are set (`codesign --force --options runtime --timestamp`). Notarization (`xcrun notarytool submit --wait`) additionally needs the last three.
+
+The Mac app needs all six secrets, because Gatekeeper stops an app that isn't notarized. The workflow builds it with `packaging/app.sh`, notarizes the disk image and staples the ticket to it. Its identifier is `APP_ID` at the top of the workflow. Settle that before the first signed release, since macOS treats another identifier as another app.
 
 Notes:
 
