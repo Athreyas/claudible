@@ -92,6 +92,18 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
         out.push(check(label, ok, &fix));
     }
 
+    let missing: Vec<_> = hooks::our_programs(&paths.claude_settings)
+        .into_iter()
+        .filter(|p| p.is_absolute() && !p.exists())
+        .collect();
+    if let Some(gone) = missing.first() {
+        out.push(check(
+            &format!("Hooks run a program that is gone ({})", gone.display()),
+            false,
+            "Run `claudible setup` to point them to this copy",
+        ));
+    }
+
     out.push(check(
         "settings.json writable",
         writable_or_creatable(&paths.claude_settings),
@@ -129,7 +141,25 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
         )),
     }
 
-    if Config::load(paths).is_ok_and(|c| c.engine == EngineKind::Kokoro) {
+    let config = Config::load(paths);
+    if let Err(e) = &config {
+        // Until it is fixed, every setting is back at its default.
+        out.push(check(
+            "Settings file readable",
+            false,
+            &format!("{}: {}. {}", e.what, e.why, e.fix),
+        ));
+    }
+    if let Some(v) = config.as_ref().ok().and_then(|c| c.voice.as_ref()) {
+        if !crate::menubar::voices::say_voice_exists(v) {
+            out.push(check(
+                &format!("System voice \"{v}\" installed"),
+                false,
+                "Pick another under Voice in the menu, or run `claudible voices`",
+            ));
+        }
+    }
+    if config.is_ok_and(|c| c.engine == EngineKind::Kokoro) {
         let has_espeak = crate::engine::kokoro::phonemize::find_espeak().is_some();
         out.push(check(
             "espeak-ng found",
@@ -143,6 +173,13 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
         ));
     }
 
+    if crate::mute::is_muted(paths) {
+        out.push(Check {
+            name: "Muted: replies are not read; `claudible unmute` (informational)".to_string(),
+            ok: true,
+            fix: None,
+        });
+    }
     let running = crate::menubar::lock::is_held(paths);
     out.push(Check {
         name: if running {

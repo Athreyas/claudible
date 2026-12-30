@@ -138,6 +138,15 @@ fn config_cmd(paths: &Paths, action: Option<ConfigCmd>) -> claudible::Result<()>
         },
         Some(ConfigCmd::Set { key, value }) => {
             cfg.set(&key, &value, &paths.home)?;
+            if let ("voice", Some(v)) = (key.as_str(), &cfg.voice) {
+                if !voices::say_voice_exists(v) {
+                    return Err(claudible::ClaudibleError::new(
+                        format!("There is no system voice called \"{v}\" on this Mac"),
+                        "macOS does not list it",
+                        "Run `claudible voices --engine say --all` to see the names",
+                    ));
+                }
+            }
             cfg.save(paths)?;
         }
     }
@@ -160,7 +169,7 @@ fn current_bin() -> claudible::Result<std::path::PathBuf> {
 }
 
 fn upgrade_cmd(paths: &Paths, check: bool) -> claudible::Result<()> {
-    use claudible::upgrade::{self, InstallKind};
+    use claudible::upgrade::{self, InstallKind, Restart};
     let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("own version is semver");
     println!("Installed: claudible {current}");
     let (max, stable) = upgrade::fetch_versions()?;
@@ -182,24 +191,30 @@ fn upgrade_cmd(paths: &Paths, check: bool) -> claudible::Result<()> {
     }
     match kind {
         InstallKind::Homebrew => {
-            println!("This copy came from Homebrew. Upgrade with: brew upgrade claudible");
-            return Ok(());
+            return Err(claudible::ClaudibleError::new(
+                "This copy can't upgrade itself",
+                "it came from Homebrew",
+                "Run: brew upgrade claudible",
+            ))
         }
         InstallKind::Other => {
-            println!(
-                "This copy ({}) was not installed with cargo or Homebrew, so it is left alone.",
-                bin.display()
-            );
-            println!("Install the new version with: {cmd}");
-            return Ok(());
+            return Err(claudible::ClaudibleError::new(
+                "This copy can't upgrade itself",
+                format!("{} was not installed with cargo or Homebrew", bin.display()),
+                format!("Install the new version with: {cmd}"),
+            ))
         }
         InstallKind::Cargo(home) => {
             println!("Running: {cmd}   (this compiles claudible and takes a few minutes)");
             upgrade::cargo_install(&home, &newer)?;
         }
     }
-    if upgrade::restart_menubar(paths, &bin) {
-        println!("Restarted the menu-bar app on the new version.");
+    match upgrade::restart_menubar(paths, &bin) {
+        Restart::NotRunning => {}
+        Restart::Restarted => println!("Restarted the menu-bar app on the new version."),
+        Restart::Failed => println!(
+            "The menu-bar app is still the old one. Quit it from its menu, then run: claudible menubar"
+        ),
     }
     println!("Upgraded to claudible {newer}. Hooks and settings are unchanged; run `claudible doctor` to check.");
     Ok(())
@@ -286,10 +301,12 @@ fn repeat(paths: &Paths) {
 fn say_test(paths: &Paths, voice: Option<String>) {
     let mut cfg = config_or_defaults(paths);
     if let Some(v) = voice {
-        // A Kokoro voice name (af_heart) tries Kokoro even if `say` is active.
-        if voices::kokoro_label(&v) != v || voices::KOKORO_ENGLISH.contains(&v.as_str()) {
-            cfg.engine = EngineKind::Kokoro;
-        }
+        // The name says which engine it belongs to, whichever is active.
+        cfg.engine = if voices::is_kokoro_name(&v) {
+            EngineKind::Kokoro
+        } else {
+            EngineKind::Say
+        };
         match cfg.engine {
             EngineKind::Say => cfg.voice = (v != "none" && v != SYSTEM_DEFAULT).then_some(v),
             EngineKind::Kokoro => cfg.kokoro_voice = v,
@@ -416,6 +433,7 @@ fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> claudible::Result<()> {
                 println!("Checking the files in {} ...", dir.display());
                 models::import_from(paths, &dir, &models::PINNED)?
             } else {
+                models::remove_damaged(paths, &models::PINNED)?;
                 let mut next = 5;
                 models::ensure(paths, models::DEFAULT_BASE_URL, &mut |done, total| {
                     let pct = (done * 100).checked_div(total).unwrap_or(100);
@@ -482,9 +500,13 @@ fn main() {
             println!("{}", if now { "muted" } else { "unmuted" });
         }
         Some(Cmd::Repeat) => repeat(&paths),
-        Some(Cmd::Menubar { selftest }) => {
-            report(current_bin().and_then(|bin| claudible::menubar::run(&paths, &bin, selftest)))
-        }
+        Some(Cmd::Menubar { selftest }) => report(current_bin().and_then(|bin| {
+            if claudible::menubar::lock::is_held(&paths) {
+                println!("The menu-bar app is already running.");
+                return Ok(());
+            }
+            claudible::menubar::run(&paths, &bin, selftest)
+        })),
         Some(Cmd::Setup) => report(current_bin().and_then(|bin| {
             claudible::setup::run_setup(
                 &claudible::prompt::TtyPrompter,
@@ -502,12 +524,18 @@ fn main() {
             if restore_backup {
                 println!("Note: restoring the backup discards any settings.json changes made after install.");
             }
-            report(claudible::uninstall::run_uninstall(
-                &paths,
-                purge,
-                restore_backup,
-                &claudible::login_item::RealLaunchCtl,
-            ))
+            report(
+                claudible::uninstall::run_uninstall(
+                    &paths,
+                    purge,
+                    restore_backup,
+                    &claudible::login_item::RealLaunchCtl,
+                )
+                .map(|()| {
+                    println!("Removed claudible's hooks, login item, settings and logs. Saved transcripts are kept.");
+                    println!("To remove the program too: cargo uninstall claudible");
+                }),
+            )
         }
         Some(Cmd::Kokoro { action }) => report(kokoro_cmd(&paths, action)),
         Some(Cmd::Config { action }) => report(config_cmd(&paths, action)),

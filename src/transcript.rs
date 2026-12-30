@@ -157,11 +157,14 @@ fn parse_line(line: &str) -> Option<Msg> {
     Some(msg)
 }
 
-/// Text of the last assistant message that contains any text block.
+/// Text of the last assistant message of the current turn that contains any
+/// text block. Never an answer to an earlier prompt.
 pub fn final_answer(jsonl: &str) -> Option<String> {
     let mut last = None;
     for m in jsonl.lines().filter_map(parse_line) {
-        if m.role == Role::Assistant && !m.texts.is_empty() {
+        if m.is_prompt {
+            last = None;
+        } else if m.role == Role::Assistant && !m.texts.is_empty() {
             last = Some(m.texts);
         }
     }

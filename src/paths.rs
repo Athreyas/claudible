@@ -38,11 +38,13 @@ pub fn home_dir() -> PathBuf {
 
 impl Paths {
     /// Resolve from the environment. `CLAUDIBLE_HOME` replaces `~` for claudible
-    /// paths; `CLAUDE_HOME` replaces `~/.claude`. Empty values count as unset.
+    /// paths; `CLAUDE_HOME`, else Claude Code's own `CLAUDE_CONFIG_DIR`,
+    /// replaces `~/.claude`. Empty values count as unset.
     pub fn from_env() -> Paths {
         let home = home_dir();
-        let claude_dir =
-            non_empty(std::env::var_os("CLAUDE_HOME")).unwrap_or_else(|| home.join(".claude"));
+        let claude_dir = non_empty(std::env::var_os("CLAUDE_HOME"))
+            .or_else(|| non_empty(std::env::var_os("CLAUDE_CONFIG_DIR")))
+            .unwrap_or_else(|| home.join(".claude"));
         Self::build(&home, claude_dir)
     }
 

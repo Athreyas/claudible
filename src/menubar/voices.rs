@@ -88,6 +88,28 @@ pub const KOKORO_RECOMMENDED: [&str; 9] = [
     "bm_fable",
 ];
 
+/// Whether `name` has the shape of a Kokoro voice: `af_heart`, `jf_alpha`.
+pub fn is_kokoro_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    b.len() > 3 && b[0].is_ascii_lowercase() && matches!(b[1], b'f' | b'm') && b[2] == b'_'
+}
+
+/// Whether macOS has a system voice called `name`, in any language. True when
+/// the list can't be read, so a check never cries wolf.
+pub fn say_voice_exists(name: &str) -> bool {
+    match Command::new("/usr/bin/say").args(["-v", "?"]).output() {
+        Ok(o) if o.status.success() => listed(&String::from_utf8_lossy(&o.stdout), name),
+        _ => true,
+    }
+}
+
+fn listed(out: &str, name: &str) -> bool {
+    out.lines().any(|l| {
+        l.strip_prefix(name)
+            .is_some_and(|rest| rest.starts_with(char::is_whitespace))
+    })
+}
+
 /// Friendly label: `af_heart` -> `Heart (American Woman)`. Other names are
 /// returned unchanged.
 pub fn kokoro_label(name: &str) -> String {
@@ -216,5 +238,34 @@ impl VoiceCache {
         self.kokoro
             .get_or_insert_with(|| kokoro_voices(paths, false))
             .clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kokoro_names_are_told_from_system_voices() {
+        for v in KOKORO_ENGLISH.iter().chain(&["jf_alpha", "zm_yunxi"]) {
+            assert!(is_kokoro_name(v), "{v}");
+        }
+        for v in [
+            "Daniel",
+            "none",
+            SYSTEM_DEFAULT,
+            "af_",
+            "Eddy (English (US))",
+            "",
+        ] {
+            assert!(!is_kokoro_name(v), "{v}");
+        }
+    }
+
+    #[test]
+    fn finds_a_voice_in_the_list_by_its_full_name() {
+        let out = "Amelie              fr_CA    # Bonjour\nEddy (English (US)) en_US    # Hi\n";
+        assert!(listed(out, "Amelie") && listed(out, "Eddy (English (US))"));
+        assert!(!listed(out, "Amel") && !listed(out, "Daniel"));
     }
 }

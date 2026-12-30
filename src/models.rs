@@ -1,5 +1,5 @@
-//! Kokoro model download manager. The ONLY network traffic claudible ever
-//! makes is this opt-in download from GitHub releases. Never prints.
+//! Kokoro model download manager: an opt-in download from GitHub releases.
+//! Never prints.
 use crate::paths::Paths;
 use crate::{ClaudibleError, Result};
 use sha2::{Digest, Sha256};
@@ -111,6 +111,46 @@ pub fn is_installed(paths: &Paths) -> bool {
     PINNED
         .iter()
         .all(|f| has_size(&paths.models_dir.join(f.name), f.bytes))
+}
+
+/// Delete model files that have the right size but the wrong content, so that
+/// `ensure` fetches them again. Reads every byte, so only on request.
+pub fn remove_damaged(paths: &Paths, files: &[PinnedFile]) -> Result<()> {
+    for f in files {
+        let path = paths.models_dir.join(f.name);
+        if !has_size(&path, f.bytes) {
+            continue;
+        }
+        let mut hasher = Sha256::new();
+        hash_prefix(&path, &mut hasher)?;
+        if hex(&hasher.finalize()) != f.sha256 {
+            std::fs::remove_file(&path)
+                .map_err(|e| io_err(format!("Can't replace the damaged {}", f.name), &e))?;
+        }
+    }
+    Ok(())
+}
+
+/// Two downloads at once would write into the same partial file.
+fn lock_downloads(paths: &Paths) -> Result<File> {
+    use std::os::unix::io::AsRawFd;
+    crate::fsutil::create_private_dir(&paths.state_dir)?;
+    let path = paths.state_dir.join("download.lock");
+    let f = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|e| io_err(format!("Can't write {}", path.display()), &e))?;
+    // SAFETY: flock on an fd we own; released when it is closed.
+    if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Err(ClaudibleError::new(
+            "The Kokoro voice is already being downloaded",
+            "another claudible is downloading it",
+            "Wait for it to finish; the menu shows its progress",
+        ));
+    }
+    Ok(f)
 }
 
 pub fn ensure(
@@ -260,8 +300,10 @@ pub fn ensure_with(
         .filter(|f| !todo.contains(f))
         .map(|f| f.bytes)
         .sum();
+    let mut _lock = None;
     if !todo.is_empty() {
         crate::fsutil::create_private_dir(dir)?;
+        _lock = Some(lock_downloads(paths)?);
         let remaining: u64 = todo
             .iter()
             .map(|f| {

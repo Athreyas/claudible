@@ -7,7 +7,7 @@ use claudible::menubar::lock::{acquire, is_held};
 use claudible::mute::is_muted;
 use claudible::notify::display_script;
 use claudible::paths::Paths;
-use common::{FakeCtl, FakeInstaller, FakeNotifier, FakeSpawner};
+use common::{FakeInstaller, FakeNotifier, FakeSpawner};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -18,7 +18,6 @@ static DOWNLOAD_TESTS: Mutex<()> = Mutex::new(());
 struct Rig {
     _d: tempfile::TempDir,
     p: Paths,
-    ctl: FakeCtl,
     sp: FakeSpawner,
     inst: FakeInstaller,
     no: FakeNotifier,
@@ -34,7 +33,6 @@ impl Rig {
         Rig {
             _d: d,
             p,
-            ctl: FakeCtl::default(),
             sp: FakeSpawner::default(),
             inst,
             no: FakeNotifier::default(),
@@ -43,7 +41,6 @@ impl Rig {
     fn ctx(&self) -> ActionCtx<'_> {
         ActionCtx {
             bin: PathBuf::from("/opt/homebrew/bin/claudible"),
-            ctl: &self.ctl,
             spawner: &self.sp,
             installer: &self.inst,
             notifier: &self.no,
@@ -163,31 +160,23 @@ fn apply_toggle_archive_creates_private_dir_and_warns() {
     assert!(dir.exists());
 }
 
+/// launchd's job is this very app: stopping it would quit the app before the
+/// setting is saved, so the menu only writes or removes the file.
 #[test]
-fn apply_toggle_login_item_uses_ctl() {
+fn apply_toggle_login_item_only_touches_the_file() {
     let r = Rig::new();
+    let plist = r.p.launch_agents.join("com.claudible.menubar.plist");
     assert_eq!(
         r.apply(Action::ToggleLoginItem).unwrap(),
         Outcome::LoginItem(true)
     );
-    assert!(claudible::login_item::is_enabled(&r.p.launch_agents));
-    assert!(r
-        .ctl
-        .calls
-        .borrow()
-        .iter()
-        .any(|c| c.starts_with("bootstrap ")));
+    let text = std::fs::read_to_string(&plist).unwrap();
+    assert!(text.contains("<string>/opt/homebrew/bin/claudible</string>"));
     assert_eq!(
         r.apply(Action::ToggleLoginItem).unwrap(),
         Outcome::LoginItem(false)
     );
-    assert!(!claudible::login_item::is_enabled(&r.p.launch_agents));
-    assert!(r
-        .ctl
-        .calls
-        .borrow()
-        .iter()
-        .any(|c| c == "bootout com.claudible.menubar"));
+    assert!(!plist.exists());
 }
 
 #[test]
@@ -350,13 +339,11 @@ fn concurrent_config_updates_do_not_lose_changes() {
             ];
             for a in acts {
                 sc.spawn(move || {
-                    let ctl = FakeCtl::default();
                     let sp = FakeSpawner::default();
                     let inst = FakeInstaller::ok();
                     let no = FakeNotifier::default();
                     let ctx = ActionCtx {
                         bin: PathBuf::from("/x/claudible"),
-                        ctl: &ctl,
                         spawner: &sp,
                         installer: &inst,
                         notifier: &no,
@@ -369,13 +356,11 @@ fn concurrent_config_updates_do_not_lose_changes() {
             // Boolean toggles: 2 threads x 2 toggles each = even count.
             for a in [Action::ToggleCodeNotice, Action::ToggleCodeNotice] {
                 sc.spawn(move || {
-                    let ctl = FakeCtl::default();
                     let sp = FakeSpawner::default();
                     let inst = FakeInstaller::ok();
                     let no = FakeNotifier::default();
                     let ctx = ActionCtx {
                         bin: PathBuf::from("/x/claudible"),
-                        ctl: &ctl,
                         spawner: &sp,
                         installer: &inst,
                         notifier: &no,
@@ -411,11 +396,9 @@ fn download_flag_is_cleared_after_panic() {
     let _g = DOWNLOAD_TESTS.lock().unwrap_or_else(|p| p.into_inner());
     let r = Rig::new();
     let no = FakeNotifier::default();
-    let ctl = FakeCtl::default();
     let sp = FakeSpawner::default();
     let ctx = ActionCtx {
         bin: PathBuf::from("/x/claudible"),
-        ctl: &ctl,
         spawner: &sp,
         installer: &PanickingInstaller,
         notifier: &no,

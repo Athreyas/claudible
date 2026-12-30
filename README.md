@@ -188,6 +188,8 @@ The menu-bar app also tells you: when a newer release exists, the top of its men
 
 Coming from 0.1.0-rc.1, which has no `upgrade` command, upgrade once by hand: `cargo install claudible --locked`, then quit and restart the menu-bar app (`claudible menubar`).
 
+Up to 0.1.0-rc.4, `upgrade` said it restarted the menu-bar app but left the old one running. So after upgrading **from** a release candidate, run `claudible setup` once (press Return to keep each choice), or quit the app from its menu and start it again.
+
 <a id="let-your-own-claude-set-it-up"></a>
 
 ## 🤖 Let your own Claude set it up
@@ -198,7 +200,7 @@ Paste one of these prompts into your own Claude Code session and let it do the w
 - asks you before it installs anything with `brew`, and before anything destructive;
 - shows you the before and after of the hooks in `~/.claude/settings.json` wherever hooks change.
 
-**How `claudible setup` behaves when Claude runs it.** `setup` is interactive. When it is not attached to a terminal (which is how an agent's shell runs it), it answers "no" to every optional or destructive question and keeps the current voice engine (`say` on a fresh install). Concretely, it still installs the two hooks (with a backup at `settings.json.claudible-bak` if a `settings.json` already existed), but it does **not** remove other speaker hooks, does **not** download Kokoro, does **not** turn on the transcript archive, and does **not** enable the login item. That is why the prompts below use explicit commands (`claudible config set ...`, `claudible kokoro install`) for the optional steps. The prompts run `claudible setup </dev/null` so this behavior is deterministic whatever the agent's shell looks like. If you want the guided questions instead, run `claudible setup` yourself in a terminal.
+**How `claudible setup` behaves when Claude runs it.** `setup` is interactive. When it is not attached to a terminal (which is how an agent's shell runs it), it leaves every optional or destructive step undone and keeps your current settings (the `say` voice on a fresh install). Concretely, it still installs the two hooks (with a backup at `settings.json.claudible-bak` if a `settings.json` already existed), but it does **not** remove other speaker hooks, does **not** download Kokoro, does **not** turn on the transcript archive, and does **not** enable the login item. That is why the prompts below use explicit commands (`claudible config set ...`, `claudible kokoro install`) for the optional steps. The prompts run `claudible setup </dev/null` so this behavior is deterministic whatever the agent's shell looks like. If you want the guided questions instead, run `claudible setup` yourself in a terminal.
 
 If `claudible doctor` then reports that another speaker hook would double-read, the agent must stop and explain; fixing that needs your explicit consent (see prompt 5). Note that doctor's own fix line ("Run `claudible setup` and accept the removal") assumes a terminal, which an agent does not have.
 
@@ -362,7 +364,7 @@ Settings live in `~/.config/claudible/config.toml` and are shared by the CLI and
 | Login item | `~/Library/LaunchAgents/` (only if you enabled it) |
 | Transcripts (opt-in) | `~/Documents/claudible/transcripts/<project>/<date>-<session>.md` by default |
 
-If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_HOME` replaces `~/.claude`. Both exist mainly for testing.
+If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_HOME` replaces `~/.claude`. Both exist mainly for testing. If you moved Claude Code's folder with `CLAUDE_CONFIG_DIR`, claudible follows it, as long as it is set where you run `claudible setup`.
 
 </details>
 
@@ -370,23 +372,25 @@ If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_
 
 ## 📋 Requirements and honest limits
 
-- **Apple Silicon Macs only.** Intel Macs are not supported in v0.1: release builds are `aarch64-apple-darwin` only, and `claudible doctor` flags an unsupported CPU. Only macOS 26.7 on Apple Silicon has been tested. Apple Silicon Macs need macOS 11 or newer, which is also the default deployment target the Rust compiler uses for `aarch64-apple-darwin`, but whether claudible and its dependencies work on every version from 11 up has not been checked.
+- **Apple Silicon Macs only.** Intel Macs are not supported in v0.1: release builds are `aarch64-apple-darwin` only, and `claudible doctor` flags an unsupported CPU. Only macOS 15 and 26.7 on Apple Silicon have been tested. Apple Silicon Macs need macOS 11 or newer, which is also the default deployment target the Rust compiler uses for `aarch64-apple-darwin`, but whether claudible and its dependencies work on every version from 11 up has not been checked.
 - **espeak-ng is required only for the Kokoro voice.** `claudible setup` offers to install it with Homebrew (`brew install espeak-ng`); without Homebrew, install that first from https://brew.sh. The default system voice needs nothing extra.
 - **Kokoro needs a one-time download of about 350 MB** (a 326 MB model and a 28 MB voices file) from github.com. Files are checked against SHA-256 hashes pinned in the program.
 - **Kokoro is slow to start.** Loading the model and producing the first audio took about 0.75 to 0.9 s in five runs on one Apple Silicon machine (dev/test build, warm file cache; warm runs about 0.42 to 0.47 s in the same test); your numbers will vary, and a first run after boot that reads the 326 MB model from disk may be slower. Because the Stop hook runs claudible in a short-lived process, that cost is paid on **every reply** while Kokoro is selected. A warm background process that keeps the model loaded is future work.
 - **Kokoro runs on the CPU only** (ONNX Runtime with only the CPU execution provider; no GPU or Neural Engine acceleration is used).
 - **The `say` voice is instant.** If Kokoro fails at run time, claudible falls back to `say` and logs why; it does not go silent.
 - Speech starts after Claude Code finishes a reply, not while it is typing.
+- **One reading at a time.** All Claude Code sessions share it: when a second session finishes, its reply replaces the one being read, and a new prompt in any session stops the reading.
 
 <a id="privacy"></a>
 
 ## 🔒 Privacy
 
-- No telemetry. No accounts. Nothing is sent anywhere.
-- Network access happens only when you ask for it: the Kokoro model download (`claudible setup` or `claudible kokoro install`, from github.com) and `claudible upgrade` (asks crates.io for the latest version, then runs `cargo install`). The menu-bar app also asks crates.io for a newer version about 20 seconds after it starts and then every 6 hours (a plain request for the public version list, nothing about you), and offers the update in the menu. Turn that off with `claudible config set check_updates false`.
+- No telemetry. No accounts. Your replies never leave your Mac.
+- One thing uses the network on its own: the menu-bar app asks crates.io whether a newer version exists, about 20 seconds after it starts and then every 6 hours. It requests the public version list and sends nothing about you. Turn it off with `claudible config set check_updates false`.
+- Two things use it when you ask: the Kokoro download (from github.com), and `claudible upgrade` (crates.io, then `cargo install`).
 - Everything else runs locally: reading the transcript, cleaning the text, speech.
 - **Transcripts may contain code and secrets.** The archive is opt-in and off by default. When on, folders are created with mode 0700 and files with 0600. Transcripts are never uploaded and never deleted by claudible.
-- The text of the latest reply is kept in `~/.local/state/claudible/last.txt` so "Repeat Last Reply" works. State files (last reply, speaker pid, log) are created with mode 0600 inside a 0700 directory.
+- The text of the latest reply is kept in `~/.local/state/claudible/last.txt` so "Repeat Last Reply" works. It holds one reply, replaced each time, and `claudible uninstall` deletes it. The log keeps about 2 MB at most. State files (last reply, speaker pid, log) are created with mode 0600 inside a 0700 directory.
 - The default archive location is under `~/Documents`, so macOS may show a privacy prompt for your terminal app the first time transcripts are saved. Allow it, or pick another folder with `claudible config set archive_dir /path`.
 
 ## ❓ Troubleshooting
@@ -425,7 +429,7 @@ If you set `CLAUDIBLE_HOME`, it replaces `~` for claudible's own files; `CLAUDE_
 claudible uninstall
 ```
 
-removes claudible's hooks from `~/.claude/settings.json` (only entries that run `claudible speak` or `claudible stop`), the login item, the config, mute flag, log, last reply and speaker record, and stops any reading. It leaves your other hooks alone.
+removes claudible's hooks from `~/.claude/settings.json` (only entries that run `claudible speak` or `claudible stop`), the login item, the config, mute flag, log, last reply and other state files. It stops any reading and quits the menu-bar app. It leaves your other hooks alone.
 
 - `claudible uninstall --purge` also deletes the downloaded Kokoro models.
 - `claudible uninstall --restore-backup` restores `settings.json.claudible-bak` instead of removing hooks. The backup is created only if none exists and is never deleted by `uninstall`, so it holds your settings as of the **first** install. **Restoring it discards all changes made to `settings.json` since that first install.**
@@ -444,18 +448,18 @@ Verified:
 - Real Kokoro model synthesis runs and produces audio.
 - CI (format, clippy, tests) runs on GitHub's Apple Silicon runners; the release workflow builds, packages and publishes the GitHub release.
 - `cargo install` from crates.io builds and runs (checked for each release candidate in a clean install directory).
-- A plain `cargo install` of this version builds on a clean Apple Silicon Mac, and the menu, its submenus, muting and quitting were exercised there by a script.
+- A plain `cargo install` of this version builds on a clean Apple Silicon Mac, and a script went through the whole journey there: setup (twice), the login item through launchd, every menu and submenu with real clicks, the keyboard shortcuts, mute, stop, repeat, restarting after an upgrade, the Kokoro download (also failing, damaged and offline), and uninstall.
 
 Not verified yet:
 
 - Nobody has listened to the audio quality and compared it with the previous Python-based voice.
-- Menu-bar clicks, the checkmarks in the menu and the global keyboard shortcuts have not yet been verified by a person.
+- The menu and the global keyboard shortcuts have been driven by a script on macOS 15, not yet by a person on macOS 26.
 - How a directly downloaded binary behaves under Gatekeeper is unverified until release signing and notarization are set up. Release builds are signed and notarized only when the maintainer has configured the signing credentials; otherwise they are unsigned.
 - The Homebrew formula and tap are untested, and the tap does not exist.
 - The Kokoro timings come from the dev/test profile of one machine with a warm file cache; a first run after boot reading 326 MB from disk may be slower.
 - The minimum Rust version (1.95) comes from dependency declarations and has not been tested on 1.95 itself.
 - The signing and notarization path has never been exercised.
-- Intel Macs and macOS versions other than 26.7 are untested.
+- Intel Macs and macOS versions other than 15 and 26.7 are untested.
 
 ## 📜 License
 

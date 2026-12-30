@@ -349,3 +349,80 @@ fn setup_archive_dir_failure_is_non_fatal_and_config_saved() {
         && l.contains("claudible config set archive_dir")));
     assert!(settings_text(&p).contains("claudible speak"));
 }
+
+/// A prompter nobody answers, as in a script or a pipe.
+struct Nobody;
+impl claudible::prompt::Prompter for Nobody {
+    fn confirm(&self, _: &str, _: bool) -> bool {
+        false
+    }
+    fn answer(&self, _: &str, _: bool) -> Option<bool> {
+        None
+    }
+    fn choose(&self, _: &str, _: &[&str], default: usize) -> usize {
+        default
+    }
+    fn info(&self, _: &str) {}
+}
+
+#[test]
+fn setup_again_keeps_or_changes_what_was_chosen() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    let ctl = FakeCtl::default();
+    let secrets = "may contain code and secrets";
+    let state = || {
+        (
+            Config::load(&p).unwrap().archive_enabled,
+            claudible::login_item::is_enabled(&p.launch_agents),
+        )
+    };
+    run_setup(
+        &Script::new(0, vec![(secrets, true)]),
+        &p,
+        Path::new(BIN),
+        &ctl,
+    )
+    .unwrap();
+    assert_eq!(state(), (true, true));
+    // Pressing Return on every question changes nothing.
+    run_setup(&Script::new(0, vec![]), &p, Path::new(BIN), &ctl).unwrap();
+    assert_eq!(state(), (true, true));
+    // Nor does running it where nobody can answer.
+    run_setup(&Nobody, &p, Path::new(BIN), &ctl).unwrap();
+    assert_eq!(state(), (true, true));
+    // No means off.
+    let no = Script::new(0, vec![(secrets, false), ("menu-bar", false)]);
+    run_setup(&no, &p, Path::new(BIN), &ctl).unwrap();
+    assert_eq!(state(), (false, false));
+    // And off is now what Return keeps.
+    run_setup(&Script::new(0, vec![]), &p, Path::new(BIN), &ctl).unwrap();
+    assert_eq!(state(), (false, false));
+}
+
+#[test]
+fn setup_again_does_not_mute() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    fs::create_dir_all(&p.claude_dir).unwrap();
+    fs::write(p.claude_dir.join(".mute"), b"").unwrap();
+    let ctl = FakeCtl::default();
+    run_setup(&Script::new(0, vec![]), &p, Path::new(BIN), &ctl).unwrap();
+    claudible::mute::set_muted(&p, false).unwrap();
+    run_setup(&Script::new(0, vec![]), &p, Path::new(BIN), &ctl).unwrap();
+    assert!(!p.mute_flag.exists());
+}
+
+#[test]
+fn setup_checks_settings_before_downloading() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    fs::create_dir_all(&p.claude_dir).unwrap();
+    fs::write(&p.claude_settings, "{ not json").unwrap();
+    let inst = FakeInstaller::ok();
+    let s = Script::new(1, vec![]);
+    let r = run_setup_with(&s, &p, Path::new(BIN), &FakeCtl::default(), true, &inst);
+    assert!(r.is_err());
+    assert_eq!(inst.calls.get(), 0);
+    assert_eq!(settings_text(&p), "{ not json");
+}

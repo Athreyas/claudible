@@ -5,7 +5,6 @@ edition = "2021"
 description = "Give Claude Code a voice: reads its replies aloud, skips the code, lives in your menu bar."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Athreyas/claudible"
-homepage = "https://github.com/Athreyas/claudible"
 readme = "README.md"
 keywords = ["claude", "tts", "text-to-speech", "macos", "menu-bar"]
 categories = ["command-line-utilities", "multimedia::audio"]

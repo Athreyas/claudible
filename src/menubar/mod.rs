@@ -8,7 +8,6 @@ pub mod model;
 pub mod voices;
 
 use crate::log::log;
-use crate::login_item::RealLaunchCtl;
 use crate::models::RealInstaller;
 use crate::notify::{Notifier, OsascriptNotifier};
 use crate::paths::Paths;
@@ -238,7 +237,6 @@ fn dispatch(action: Action, paths: &Paths, bin: &Path, proxy: &Proxy, cache: &Ca
         let notifier = OsascriptNotifier;
         let ctx = ActionCtx {
             bin,
-            ctl: &RealLaunchCtl,
             spawner: &RealSpawner,
             installer: &RealInstaller,
             notifier: &notifier,
@@ -332,6 +330,8 @@ impl Hotkeys {
 
 const UPDATE_FIRST: Duration = Duration::from_secs(20);
 const UPDATE_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+/// After a failed check, for example with no network yet at login.
+const UPDATE_RETRY: Duration = Duration::from_secs(15 * 60);
 
 /// Ask crates.io for a newer claudible now and then (only while
 /// `check_updates` is on), and show it in the menu. Failures only log.
@@ -339,20 +339,23 @@ fn spawn_update_checker(paths: Paths) {
     std::thread::spawn(move || {
         std::thread::sleep(UPDATE_FIRST);
         loop {
-            let enabled = crate::config::Config::load(&paths).map_or(true, |c| c.check_updates);
-            if enabled {
-                check_for_update(&paths);
+            // An unreadable config may hold `check_updates = false`: don't check.
+            let enabled = crate::config::Config::load(&paths).is_ok_and(|c| c.check_updates);
+            let checked = if enabled {
+                check_for_update(&paths)
             } else {
                 actions::set_update_available(None);
-            }
-            std::thread::sleep(UPDATE_EVERY);
+                true
+            };
+            std::thread::sleep(if checked { UPDATE_EVERY } else { UPDATE_RETRY });
         }
     });
 }
 
-fn check_for_update(paths: &Paths) {
+/// Returns false if crates.io could not be asked.
+fn check_for_update(paths: &Paths) -> bool {
     let Ok(current) = semver::Version::parse(env!("CARGO_PKG_VERSION")) else {
-        return;
+        return true;
     };
     match crate::upgrade::fetch_versions() {
         Ok((max, stable)) => {
@@ -367,11 +370,15 @@ fn check_for_update(paths: &Paths) {
                     );
                 }
             }
+            true
         }
-        Err(e) => log(
-            paths,
-            &format!("update check failed: {}: {}", e.what, e.why),
-        ),
+        Err(e) => {
+            log(
+                paths,
+                &format!("update check failed: {}: {}", e.what, e.why),
+            );
+            false
+        }
     }
 }
 

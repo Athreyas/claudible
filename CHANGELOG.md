@@ -20,6 +20,20 @@ First full release: `cargo install claudible`, with no version to type.
 ### Fixed
 
 - The open menu no longer closes by itself when something changes, such as the download percentage.
+- `claudible upgrade` restarts the menu-bar app. It said so before, but left the old version running. **Release candidates still have this bug, so after upgrading from one, run `claudible setup` once or quit the app and start it again.**
+- Turning off Open at Login in the menu no longer quits the app and leaves the setting on.
+- Short Summary no longer reads code aloud, and counts sentences after leaving code, commands and tables out.
+- The reply read is always the one just finished. Claude Code writes its transcript in the background, so a quick reply could be missed or the previous one read again; claudible now uses the text Claude Code sends with the hook.
+- Words joined by a slash, such as "read/write" and "CI/CD", are read instead of skipped.
+- Two sessions finishing at the same moment no longer talk over each other.
+- `claudible setup` run again keeps your answers as the defaults, "no" turns a feature off, a hand-started menu-bar app is replaced, and hooks that point to a copy of claudible that has moved are repaired. It checks `settings.json` before any download.
+- If the chosen system voice has been removed from the Mac, the default voice reads instead of silence. `claudible config set voice` refuses a name macOS doesn't list, and `claudible doctor` reports one, along with an unreadable settings file and hooks to a missing program.
+- `claudible kokoro install` finds and replaces a damaged model file, and two downloads can no longer run at once.
+- `claudible uninstall` quits the menu-bar app and leaves no files of its own behind, apart from the settings backup, saved transcripts and (without `--purge`) the Kokoro voice.
+- `claudible upgrade` exits with an error when it can't upgrade (a Homebrew or downloaded copy).
+- The update check starts again after 15 minutes when it fails, such as while offline, and doesn't run at all if the settings file can't be read.
+- The log no longer grows without limit.
+- `CLAUDE_CONFIG_DIR` is honoured, for those who moved Claude Code's folder.
 
 ## [0.1.0-rc.4] - 2026-12-15
 

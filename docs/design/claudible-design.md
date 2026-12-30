@@ -136,6 +136,9 @@ unit-tested against a corpus of real Claude Code replies.
 
 ### 5.5 Menu bar
 
+> Historical: the menu was redesigned for 0.1.0 (a click opens it, one Voice list, single-colour
+> icons). The README shows the current one.
+
 Left-click: toggle mute (icon 🔊 / 🔇). Right-click menu:
 - Mute / Unmute voice
 - Stop current reading

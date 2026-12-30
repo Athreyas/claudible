@@ -64,6 +64,10 @@ pub fn run_setup_with(
         p.warn("claudible v0.1 targets Apple Silicon Macs. It may not work on this machine.");
     }
 
+    // Fail now, not after a long download, if the settings can't be edited.
+    hooks::find_foreign_speakers(&paths.claude_settings)?;
+    let first_run = !paths.config_file.exists();
+
     p.step(1, STEPS, "Voice");
     let mut cfg = Config::load(paths)?;
     let pick = p.choose(
@@ -80,7 +84,7 @@ pub fn run_setup_with(
     }
 
     let old_mute = paths.claude_dir.join(".mute");
-    if old_mute.exists() && !paths.mute_flag.exists() {
+    if first_run && old_mute.exists() && !paths.mute_flag.exists() {
         std::fs::create_dir_all(&paths.config_dir)
             .map_err(|e| io_err(format!("Can't create {}", paths.config_dir.display()), e))?;
         std::fs::copy(&old_mute, &paths.mute_flag)
@@ -120,10 +124,13 @@ pub fn run_setup_with(
     }
 
     p.step(3, STEPS, "Transcripts");
-    if p.confirm(
-        "Save a copy of each reply as a Markdown transcript? Transcripts may contain code and secrets.",
-        false,
-    ) {
+    let archive = p.answer(
+        "Save a Markdown transcript of each conversation? Transcripts may contain code and secrets.",
+        cfg.archive_enabled,
+    );
+    if archive == Some(false) {
+        cfg.archive_enabled = false;
+    } else if archive == Some(true) {
         match crate::fsutil::create_private_dir(&cfg.archive_dir) {
             Ok(()) => {
                 cfg.archive_enabled = true;
@@ -139,22 +146,42 @@ pub fn run_setup_with(
     cfg.save(paths)?;
 
     p.step(4, STEPS, "Menu bar");
-    let mut login = "off";
-    if menubar && p.confirm("Start the menu-bar app at login?", true) {
+    let mut login = None;
+    let was_on = login_item::is_enabled(&paths.launch_agents);
+    let answer = if menubar {
+        p.answer("Start the menu-bar app at login?", first_run || was_on)
+    } else {
+        None
+    };
+    if answer == Some(true) {
+        // An older copy still running would keep the new one from starting.
+        crate::upgrade::stop_menubar(paths);
         match login_item::enable(&paths.launch_agents, bin, ctl) {
             Ok(()) => {
-                login = "on";
                 p.ok("The menu-bar app starts at login (and is starting now)");
             }
             Err(e) => {
-                login = "NOT enabled";
+                login = Some("NOT enabled");
                 p.warn(&format!(
                     "could not enable the login item. {}: {}. {}",
                     e.what, e.why, e.fix
                 ));
             }
         }
+    } else {
+        if answer == Some(false) && was_on {
+            login_item::remove(&paths.launch_agents)?;
+            p.ok("The menu-bar app no longer starts at login");
+        }
+        if crate::upgrade::restart_menubar(paths, bin) == crate::upgrade::Restart::Restarted {
+            p.ok("Restarted the menu-bar app");
+        }
     }
+    let login = login.unwrap_or(if login_item::is_enabled(&paths.launch_agents) {
+        "on"
+    } else {
+        "off"
+    });
 
     let engine = match cfg.engine {
         EngineKind::Say => match &cfg.voice {

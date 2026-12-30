@@ -87,20 +87,33 @@ fn io_err(what: &str, path: &Path, e: std::io::Error) -> ClaudibleError {
     )
 }
 
-/// Write the agent plist atomically and (re)load it. Safe to repeat.
-pub fn enable(plist_dir: &Path, bin: &Path, ctl: &dyn LaunchCtl) -> Result<()> {
+/// Write the agent plist atomically, so the app starts at the next login.
+/// The menu-bar app uses this on its own: launchd must not be told anything,
+/// because the job it would stop is the app itself.
+pub fn add(plist_dir: &Path, bin: &Path) -> Result<PathBuf> {
     std::fs::create_dir_all(plist_dir)
         .map_err(|e| io_err("Can't create the LaunchAgents folder", plist_dir, e))?;
     let path = plist_path(plist_dir);
     crate::fsutil::write_atomic(&path, plist_text(bin).as_bytes(), 0o644)
         .map_err(|e| io_err("Can't write the login item", &path, e))?;
+    Ok(path)
+}
+
+/// `add`, then (re)load it, which starts the app now. Safe to repeat.
+pub fn enable(plist_dir: &Path, bin: &Path, ctl: &dyn LaunchCtl) -> Result<()> {
+    let path = add(plist_dir, bin)?;
     ctl.bootout(LABEL)?;
     ctl.bootstrap(&path)
 }
 
-/// Unload and remove the agent plist. Missing or not-loaded is fine.
+/// `remove`, then unload it, which stops an app launchd started.
 pub fn disable(plist_dir: &Path, ctl: &dyn LaunchCtl) -> Result<()> {
-    ctl.bootout(LABEL)?;
+    remove(plist_dir)?;
+    ctl.bootout(LABEL)
+}
+
+/// Remove the agent plist; a running app keeps running. Missing is fine.
+pub fn remove(plist_dir: &Path) -> Result<()> {
     let path = plist_path(plist_dir);
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(()),

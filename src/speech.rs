@@ -1,4 +1,4 @@
-use crate::clean::{apply_read_mode, chunk, clean};
+use crate::clean::{chunk, clean, summary};
 use crate::config::{Config, ReadMode};
 use crate::engine::Engine;
 use crate::fsutil::{create_private_dir, write_atomic};
@@ -28,6 +28,9 @@ struct HookInput {
     transcript_path: PathBuf,
     session_id: Option<String>,
     cwd: Option<PathBuf>,
+    /// The turn's final text. The transcript is written asynchronously and may
+    /// not have it yet, so this wins when Claude Code sends it.
+    last_assistant_message: Option<String>,
 }
 
 fn pid_file(paths: &Paths) -> PathBuf {
@@ -67,6 +70,21 @@ pub fn stop(paths: &Paths) -> Result<()> {
         let pid = rec.pid as libc::pid_t;
         // SAFETY: plain signal syscalls on a verified, range-checked pid.
         let rc = unsafe { libc::kill(-pid, libc::SIGTERM) };
+        if rc == 0 {
+            // A program the speaker was just starting can miss the signal and
+            // would read on, with nobody left to stop it. Ask until all are gone.
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+            while std::time::Instant::now() < end {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                // SAFETY: as above; the group outlives its leader only while a
+                // member is left, so the number can't be someone else's.
+                if unsafe { libc::kill(-pid, libc::SIGTERM) } != 0 {
+                    break;
+                }
+            }
+        }
+        // The speaker can't tidy up after a signal; its audio is the reply.
+        remove_audio(paths);
         if rc != 0 {
             let err = std::io::Error::last_os_error();
             if err.raw_os_error() == Some(libc::ESRCH) {
@@ -92,14 +110,59 @@ pub fn stop(paths: &Paths) -> Result<()> {
     }
 }
 
-fn reply_text(cfg: &Config, jsonl: &str) -> Option<String> {
+/// Delete Kokoro's temporary audio files.
+pub fn remove_audio(paths: &Paths) {
+    let Ok(dir) = std::fs::read_dir(&paths.state_dir) else {
+        return;
+    };
+    for e in dir.flatten() {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("kokoro-") && name.ends_with(".wav") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// Held while one speaker takes over from another, so that replies finishing
+/// together in two sessions can't both start. Best effort.
+struct TurnLock(#[allow(dead_code)] Option<std::fs::File>);
+
+impl TurnLock {
+    fn take(paths: &Paths) -> TurnLock {
+        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::io::AsRawFd;
+        let _ = create_private_dir(&paths.state_dir);
+        let f = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .mode(0o600)
+            .open(paths.state_dir.join("speaking.lock"))
+            .ok();
+        if let Some(f) = &f {
+            // SAFETY: flock on an fd we own; released when it is closed.
+            unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) };
+        }
+        TurnLock(f)
+    }
+}
+
+fn reply_text(cfg: &Config, jsonl: &str, last: Option<String>) -> Option<String> {
     let raw = match cfg.read_mode {
-        ReadMode::FinalAnswer => transcript::final_answer(jsonl),
-        ReadMode::Everything => transcript::since_last_prompt(jsonl),
-        ReadMode::Summary => transcript::final_answer(jsonl)
-            .map(|t| apply_read_mode(&t, ReadMode::Summary, cfg.summary_sentences)),
-    }?;
-    Some(clean(&raw, cfg.code_notice))
+        ReadMode::Everything => match (transcript::since_last_prompt(jsonl), last) {
+            (Some(text), Some(last)) if !text.contains(last.trim()) => format!("{text}\n{last}"),
+            (text, last) => text.or(last)?,
+        },
+        ReadMode::FinalAnswer | ReadMode::Summary => {
+            last.or_else(|| transcript::final_answer(jsonl))?
+        }
+    };
+    let text = clean(&raw, cfg.code_notice);
+    Some(match cfg.read_mode {
+        ReadMode::Summary => summary(&text, cfg.summary_sentences),
+        ReadMode::FinalAnswer | ReadMode::Everything => text,
+    })
 }
 
 /// Read the transcript, but only a regular file of sane size: a FIFO or
@@ -126,6 +189,25 @@ fn read_transcript(path: &std::path::Path) -> Result<String> {
     Ok(text)
 }
 
+/// The transcript once it holds the reply, or as it is after a second, so that
+/// the saved copy of a session does not miss its last reply.
+fn settled(path: &std::path::Path, jsonl: &str, last: Option<&str>) -> String {
+    let mut text = jsonl.to_string();
+    let Some(last) = last.map(str::trim) else {
+        return text;
+    };
+    for _ in 0..10 {
+        if transcript::final_answer(&text).is_some_and(|t| t.contains(last)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if let Ok(t) = read_transcript(path) {
+            text = t;
+        }
+    }
+    text
+}
+
 /// Hook entry point. Always returns 0 and never prints.
 pub fn run_hook(mut stdin: impl Read, paths: &Paths, cfg: &Config, engine: &dyn Engine) -> i32 {
     if let Err(e) = hook_inner(&mut stdin, paths, cfg, engine) {
@@ -148,15 +230,29 @@ fn hook_inner(
         .map_err(|e| fail("Can't read hook input", e.to_string()))?;
     let input: HookInput = serde_json::from_str(&raw)
         .map_err(|e| fail("Hook input is not the expected JSON", e.to_string()))?;
-    let jsonl = read_transcript(&input.transcript_path)?;
+    let last = input
+        .last_assistant_message
+        .filter(|t| !t.trim().is_empty());
+    let jsonl = match read_transcript(&input.transcript_path) {
+        Ok(t) => t,
+        // The reply itself came with the hook, so it can still be read.
+        Err(e) if last.is_some() => {
+            log(paths, &format!("transcript not read: {e}"));
+            String::new()
+        }
+        Err(e) => return Err(e),
+    };
     let hint = crate::archive::SessionHint {
         session_id: input.session_id.clone(),
         cwd: input.cwd.as_ref().map(|c| c.to_string_lossy().into_owned()),
     };
-    if let Err(e) = crate::archive::archive_transcript(paths, cfg, &hint, &jsonl) {
-        log(paths, &format!("archive failed: {e}"));
+    if cfg.archive_enabled && !jsonl.is_empty() {
+        let full = settled(&input.transcript_path, &jsonl, last.as_deref());
+        if let Err(e) = crate::archive::archive_transcript(paths, cfg, &hint, &full) {
+            log(paths, &format!("archive failed: {e}"));
+        }
     }
-    let Some(text) = reply_text(cfg, &jsonl) else {
+    let Some(text) = reply_text(cfg, &jsonl, last) else {
         return Ok(());
     };
     if text.trim().is_empty() {
@@ -193,6 +289,7 @@ pub fn speak_text(paths: &Paths, engine: &dyn Engine, text: &str) -> Result<()> 
         return Ok(());
     }
 
+    let turn = TurnLock::take(paths);
     // A stale record we can't remove must not silence this reply.
     if let Err(e) = stop(paths) {
         log(
@@ -223,6 +320,8 @@ pub fn speak_text(paths: &Paths, engine: &dyn Engine, text: &str) -> Result<()> 
             log(paths, &format!("can't record speaker pid: {e}"));
         }
     }
+
+    drop(turn);
 
     let result = engine.speak(&chunks);
     if record.is_some() && read_record(paths) == record {

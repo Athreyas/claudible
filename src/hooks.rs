@@ -193,7 +193,12 @@ fn ensure_backup(settings: &Path) -> Result<Option<PathBuf>> {
     if !settings.exists() {
         return Ok(None);
     }
-    fs::copy(settings, &bak).map_err(|e| io_err("Cannot write backup", &bak, e))?;
+    use std::os::unix::fs::PermissionsExt;
+    let fail = |e| io_err("Cannot write backup", &bak, e);
+    let bytes = fs::read(settings).map_err(fail)?;
+    let mode = fs::metadata(settings).map_err(fail)?.permissions().mode() & 0o7777;
+    // Whole or not at all: a cut-off copy would later pass for the original.
+    crate::fsutil::write_atomic(&bak, &bytes, mode).map_err(fail)?;
     Ok(Some(bak))
 }
 
@@ -251,6 +256,35 @@ fn for_each_hook(doc: &Map<String, Value>, mut f: impl FnMut(&str, usize, usize,
             }
         }
     }
+}
+
+/// Visit the command of every hook of one event, for changing in place.
+fn for_each_hook_mut(doc: &mut Map<String, Value>, event: &str, mut f: impl FnMut(&mut String)) {
+    let groups = doc
+        .get_mut("hooks")
+        .and_then(|h| h.get_mut(event))
+        .and_then(Value::as_array_mut);
+    for g in groups.into_iter().flatten() {
+        let hooks = g.get_mut("hooks").and_then(Value::as_array_mut);
+        for h in hooks.into_iter().flatten() {
+            if let Some(Value::String(cmd)) = h.get_mut("command") {
+                f(cmd);
+            }
+        }
+    }
+}
+
+/// The programs claudible's own hooks run.
+pub fn our_programs(settings: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(Some(doc)) = load(settings) {
+        for_each_hook(&doc, |_, _, _, cmd| {
+            if is_ours(cmd) {
+                out.extend(split_words(cmd).and_then(|t| t.into_iter().next().map(PathBuf::from)));
+            }
+        });
+    }
+    out
 }
 
 /// Remove hooks at the given (event, group, hook) positions, then prune the
@@ -312,19 +346,27 @@ fn remove_positions(doc: &mut Map<String, Value>, mut pos: Vec<(String, usize, u
 
 // ---------------------------------------------------------------- public API
 
-/// Add claudible's Stop and UserPromptSubmit hooks, idempotently.
+/// Add claudible's Stop and UserPromptSubmit hooks, idempotently. Hooks that
+/// point to another copy of claudible are pointed to `bin`.
 pub fn install(settings: &Path, bin: &Path) -> Result<InstallReport> {
     let existed = settings.exists();
     let mut doc = load(settings)?.unwrap_or_default();
     let bin_str = bin.to_string_lossy();
     let mut added = Vec::new();
     let mut already_present = Vec::new();
+    let mut repaired = false;
 
     for (event, sub, timeout) in OUR_HOOKS {
+        let command = format!("{} {}", shell_quote(&bin_str), sub);
         let mut present = false;
-        for_each_hook(&doc, |ev, _, _, cmd| {
-            if ev == event && is_ours(cmd) && split_words(cmd).is_some_and(|t| t[1] == sub) {
+        for_each_hook_mut(&mut doc, event, |cmd| {
+            if is_ours(cmd) && split_words(cmd).is_some_and(|t| t[1] == sub) {
                 present = true;
+                // Left by a copy that has moved since.
+                if *cmd != command {
+                    *cmd = command.clone();
+                    repaired = true;
+                }
             }
         });
         if present {
@@ -333,7 +375,7 @@ pub fn install(settings: &Path, bin: &Path) -> Result<InstallReport> {
         }
         let hook = json!({
             "type": "command",
-            "command": format!("{} {}", shell_quote(&bin_str), sub),
+            "command": command,
             "timeout": timeout,
         });
         let hooks = doc
@@ -351,7 +393,7 @@ pub fn install(settings: &Path, bin: &Path) -> Result<InstallReport> {
         added.push(event.to_string());
     }
 
-    if added.is_empty() {
+    if added.is_empty() && !repaired {
         let bak = bak_path(settings);
         return Ok(InstallReport {
             added,
@@ -385,6 +427,13 @@ pub fn uninstall(settings: &Path, restore_backup: bool) -> Result<()> {
             ));
         }
         let bytes = fs::read(&bak).map_err(|e| io_err("Cannot read backup", &bak, e))?;
+        if !bytes.is_empty() && serde_json::from_slice::<Value>(&bytes).is_err() {
+            return Err(ClaudibleError::new(
+                "Cannot restore the settings backup",
+                format!("{} is not valid JSON", bak.display()),
+                "Run uninstall without the restore option to remove only claudible's hooks",
+            ));
+        }
         return write_bytes(settings, &bytes);
     }
     let Some(mut doc) = load(settings)? else {

@@ -3,7 +3,7 @@
 //! never touch the real system.
 use crate::config::{Config, EngineKind, ReadMode, Speed};
 use crate::log::log;
-use crate::login_item::{self, LaunchCtl};
+use crate::login_item;
 use crate::models::{self, ModelInstaller};
 use crate::notify::Notifier;
 use crate::paths::Paths;
@@ -99,6 +99,8 @@ impl Spawner for RealSpawner {
         };
         let mut cmd = Command::new(bin);
         cmd.args(args).stdin(Stdio::null());
+        // `upgrade` stops this app and must outlive it.
+        crate::upgrade::own_session(&mut cmd);
         match (open(), open()) {
             (Ok(o), Ok(e)) => cmd.stdout(o).stderr(e),
             _ => cmd.stdout(Stdio::null()).stderr(Stdio::null()),
@@ -128,7 +130,6 @@ impl Spawner for RealSpawner {
 
 pub struct ActionCtx<'a> {
     pub bin: PathBuf,
-    pub ctl: &'a dyn LaunchCtl,
     pub spawner: &'a dyn Spawner,
     pub installer: &'a dyn ModelInstaller,
     pub notifier: &'a dyn Notifier,
@@ -299,10 +300,10 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
         Action::ToggleArchive => toggle_archive(paths, ctx),
         Action::ToggleLoginItem => {
             if login_item::is_enabled(&paths.launch_agents) {
-                login_item::disable(&paths.launch_agents, ctx.ctl)?;
+                login_item::remove(&paths.launch_agents)?;
                 Ok(Outcome::LoginItem(false))
             } else {
-                login_item::enable(&paths.launch_agents, &ctx.bin, ctx.ctl)?;
+                login_item::add(&paths.launch_agents, &ctx.bin)?;
                 Ok(Outcome::LoginItem(true))
             }
         }
@@ -339,14 +340,15 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
         }
         Action::Upgrade => {
             put(&UPGRADE_JOB, JobStatus::Running);
-            // `claudible upgrade` restarts this app on the new version when
-            // it succeeds; if it returns, either nothing was installed or it failed.
+            // `claudible upgrade` restarts this app on the new version when it
+            // succeeds. If it returns, there was nothing newer or it failed.
             match ctx
                 .spawner
                 .run_wait(&ctx.bin, &["upgrade"], &paths.log_file)
             {
                 Ok(()) => {
                     put(&UPGRADE_JOB, JobStatus::Idle);
+                    set_update_available(None);
                     Ok(Outcome::Spawned)
                 }
                 Err(e) => {
@@ -451,7 +453,11 @@ fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
             log(paths, "Kokoro download finished");
             ctx.notifier.notify(
                 TITLE,
-                "The Kokoro voices are ready. Pick one under Voice in the menu.",
+                if crate::deps::espeak_installed() {
+                    "The natural voices are ready and in use. Change them under Voice in the menu."
+                } else {
+                    "The natural voices are ready, but need espeak-ng. Install it under Voice in the menu."
+                },
             );
             Outcome::DownloadFinished
         }

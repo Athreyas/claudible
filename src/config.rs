@@ -201,7 +201,7 @@ impl Config {
                 format!("Can't parse {}", paths.config_file.display()),
                 e.to_string().trim().to_string(),
                 format!(
-                    "Fix the file by hand, delete it to restore defaults, or run `claudible config set <key> <value>` (keys: {KEYS})"
+                    "Fix that line by hand, or delete the file to restore the defaults (keys: {KEYS})"
                 ),
             )
         })?;
@@ -276,6 +276,8 @@ impl Config {
             "voice" => {
                 self.voice = match value {
                     "" | "none" => None,
+                    // The name `claudible voices` lists for it.
+                    v if v.eq_ignore_ascii_case(crate::menubar::voices::SYSTEM_DEFAULT) => None,
                     v => Some(v.to_string()),
                 }
             }
@@ -494,11 +496,7 @@ mod tests {
         std::fs::create_dir_all(&paths.config_dir).unwrap();
         std::fs::write(&paths.config_file, "speed = [").unwrap();
         let e = Config::load(&paths).unwrap_err();
-        assert!(
-            e.fix.contains("claudible config set <key> <value>"),
-            "{}",
-            e.fix
-        );
+        assert!(e.fix.contains("restore the defaults"), "{}", e.fix);
     }
 
     #[test]

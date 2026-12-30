@@ -19,15 +19,13 @@ fn assert_empty(dir: &Path) {
 }
 
 fn toggle_archive(p: &Paths) {
-    let (ctl, sp, inst, no) = (
-        FakeCtl::default(),
+    let (sp, inst, no) = (
         FakeSpawner::default(),
         FakeInstaller::ok(),
         FakeNotifier::default(),
     );
     let ctx = ActionCtx {
         bin: PathBuf::from(BIN),
-        ctl: &ctl,
         spawner: &sp,
         installer: &inst,
         notifier: &no,
@@ -58,6 +56,7 @@ fn nothing_touches_the_real_home() {
     std::env::set_var("HOME", fake_real.path());
     std::env::set_var("CLAUDIBLE_HOME", claudible_home.path());
     std::env::remove_var("CLAUDE_HOME");
+    std::env::remove_var("CLAUDE_CONFIG_DIR");
     let archive = claudible_home
         .path()
         .join("Documents/claudible/transcripts");

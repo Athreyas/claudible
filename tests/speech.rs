@@ -468,3 +468,132 @@ fn oversized_transcript_is_skipped() {
     let log = std::fs::read_to_string(&p.log_file).unwrap();
     assert!(log.contains("too large"), "{log}");
 }
+
+fn spoken(f: &Fake) -> String {
+    f.calls.lock().unwrap().last().unwrap().join(" ")
+}
+
+/// Claude Code writes the transcript in the background, so at the Stop hook it
+/// can still end with the previous turn.
+#[test]
+fn reads_the_reply_sent_with_the_hook() {
+    let (d, p) = setup();
+    let f = Fake::default();
+    let file = d.path().join("t.jsonl");
+    let user = |t: &str| serde_json::json!({"type":"user","message":{"role":"user","content":t}});
+    let reply = |t: &str| {
+        serde_json::json!({"type":"assistant","message":{"role":"assistant",
+            "content":[{"type":"text","text":t}]}})
+    };
+    let hook = |last: Option<&str>| {
+        serde_json::json!({"transcript_path": file, "last_assistant_message": last}).to_string()
+    };
+    let lines = format!(
+        "{}\n{}\n{}\n",
+        user("one"),
+        reply("Old answer."),
+        user("two")
+    );
+    std::fs::write(&file, &lines).unwrap();
+    let mut cfg = Config::default();
+    for mode in [
+        ReadMode::FinalAnswer,
+        ReadMode::Summary,
+        ReadMode::Everything,
+    ] {
+        cfg.read_mode = mode;
+        run_hook(hook(Some("New answer.")).as_bytes(), &p, &cfg, &f);
+        assert_eq!(spoken(&f), "New answer.", "{mode:?}");
+    }
+    // An older Claude Code sends no text: silence beats the previous answer.
+    let n = f.calls.lock().unwrap().len();
+    run_hook(hook(None).as_bytes(), &p, &Config::default(), &f);
+    assert_eq!(f.calls.lock().unwrap().len(), n);
+    // Everything: what came before is kept, and nothing is read twice.
+    std::fs::write(&file, format!("{lines}{}\n", reply("Looking."))).unwrap();
+    run_hook(hook(Some("New answer.")).as_bytes(), &p, &cfg, &f);
+    assert_eq!(spoken(&f), "Looking. New answer.");
+    std::fs::write(
+        &file,
+        format!("{lines}{}\n{}\n", reply("Looking."), reply("New answer.")),
+    )
+    .unwrap();
+    run_hook(hook(Some("New answer.")).as_bytes(), &p, &cfg, &f);
+    assert_eq!(spoken(&f), "Looking. New answer.");
+    // The transcript is missing altogether.
+    std::fs::remove_file(&file).unwrap();
+    run_hook(hook(Some("Still here.")).as_bytes(), &p, &cfg, &f);
+    assert_eq!(spoken(&f), "Still here.");
+}
+
+#[test]
+fn summary_skips_code_and_reads_on() {
+    let (d, p) = setup();
+    let f = Fake::default();
+    let cfg = Config {
+        read_mode: ReadMode::Summary,
+        summary_sentences: 2,
+        ..Config::default()
+    };
+    let input = transcript(
+        &d,
+        "Fixed it.\n```sh\nrm -rf x. y. z.\n```\nTests pass. Bye.",
+    );
+    run_hook(input.as_bytes(), &p, &cfg, &f);
+    assert_eq!(spoken(&f), "Fixed it. Code block skipped. Tests pass.");
+}
+
+#[test]
+fn stop_removes_audio_left_by_the_speaker() {
+    let (_d, p) = setup();
+    let mut s = Sleeper::spawn("sleep 30");
+    record_for(&s, &p, 0);
+    let wav = p.state_dir.join("kokoro-12-0.wav");
+    std::fs::write(&wav, b"x").unwrap();
+    stop(&p).unwrap();
+    assert!(s.wait_dead());
+    assert!(!wav.exists());
+}
+
+/// Replies finishing together in several sessions: one is read, and stopping
+/// leaves no reader behind.
+#[test]
+fn readings_started_together_leave_one() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    let path = fake_say_env(&d);
+    let pids = d.path().join("pids");
+    std::fs::write(
+        d.path().join("bin").join("say"),
+        format!(
+            "#!/bin/sh\necho $$ >> '{}'\nexec sleep 20\n",
+            pids.display()
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir_all(&p.state_dir).unwrap();
+    std::fs::write(&p.last_reply, "A reply.").unwrap();
+    let mk = |arg: &str| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_claudible"));
+        c.arg(arg)
+            .env("CLAUDIBLE_HOME", d.path())
+            .env("CLAUDE_HOME", d.path().join(".claude"))
+            .env("PATH", &path);
+        c
+    };
+    let alive = || {
+        std::fs::read_to_string(&pids)
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| process_start_time(l.parse().unwrap()).is_some())
+            .count()
+    };
+    let mut all: Vec<_> = (0..12).map(|_| mk("repeat").spawn().unwrap()).collect();
+    for c in &mut all {
+        c.wait().unwrap();
+    }
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert_eq!(alive(), 1, "readings at the same time");
+    assert!(mk("stop").status().unwrap().success());
+    assert!(wait_for(|| alive() == 0), "a reading outlived stop");
+}

@@ -579,3 +579,22 @@ fn switch_hint_only_while_engine_is_say() {
     );
     assert_eq!(claudible::models::switch_hint(EngineKind::Kokoro), None);
 }
+
+#[test]
+fn damaged_file_is_replaced_only_when_checked() {
+    let d = tempfile::tempdir().unwrap();
+    let paths = Paths::under(d.path());
+    std::fs::create_dir_all(&paths.models_dir).unwrap();
+    let good: &'static str = Box::leak(sha(b"good").into_boxed_str());
+    let file = |name| PinnedFile {
+        name,
+        sha256: good,
+        bytes: 4,
+        url_path: name,
+    };
+    std::fs::write(paths.models_dir.join("a"), b"good").unwrap();
+    std::fs::write(paths.models_dir.join("b"), b"evil").unwrap();
+    claudible::models::remove_damaged(&paths, &[file("a"), file("b"), file("c")]).unwrap();
+    assert!(paths.models_dir.join("a").exists());
+    assert!(!paths.models_dir.join("b").exists());
+}

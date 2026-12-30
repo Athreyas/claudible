@@ -53,3 +53,22 @@ fn login_item_enable_is_idempotent() {
     assert_eq!(first, second);
     assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1);
 }
+
+/// Stopping launchd's job can end the process that asks for it, so the file has
+/// to be gone by then.
+#[test]
+fn login_item_disable_removes_the_file_before_stopping_the_app() {
+    struct Check<'a>(&'a Path);
+    impl LaunchCtl for Check<'_> {
+        fn bootstrap(&self, _: &Path) -> claudible::Result<()> {
+            Ok(())
+        }
+        fn bootout(&self, _: &str) -> claudible::Result<()> {
+            assert!(!is_enabled(self.0));
+            Ok(())
+        }
+    }
+    let d = tempfile::tempdir().unwrap();
+    add(d.path(), Path::new("/x/claudible")).unwrap();
+    disable(d.path(), &Check(d.path())).unwrap();
+}

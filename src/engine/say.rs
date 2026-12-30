@@ -13,6 +13,19 @@ impl SayEngine {
         Self { voice, wpm }
     }
 
+    fn say(&self, chunk: &str) -> Result<std::process::ExitStatus> {
+        Command::new("say")
+            .args(self.say_args(chunk))
+            .status()
+            .map_err(|e| {
+                ClaudibleError::new(
+                    "Can't run the macOS `say` command",
+                    e.to_string(),
+                    "Check that /usr/bin/say exists; run `say -v ?` to list voices",
+                )
+            })
+    }
+
     /// Arguments for one `say` invocation.
     pub fn say_args(&self, chunk: &str) -> Vec<String> {
         let mut args = Vec::new();
@@ -30,17 +43,16 @@ impl SayEngine {
 
 impl Engine for SayEngine {
     fn speak(&self, chunks: &[String]) -> Result<()> {
+        let default = SayEngine::new(None, self.wpm);
+        let mut voice = self;
         for chunk in chunks {
-            let status = Command::new("say")
-                .args(self.say_args(chunk))
-                .status()
-                .map_err(|e| {
-                    ClaudibleError::new(
-                        "Can't run the macOS `say` command",
-                        e.to_string(),
-                        "Check that /usr/bin/say exists; run `say -v ?` to list voices",
-                    )
-                })?;
+            let mut status = voice.say(chunk)?;
+            // A voice removed from this Mac fails at once. Use the default one
+            // rather than go silent. (No exit code means it was stopped.)
+            if !status.success() && status.code().is_some() && voice.voice.is_some() {
+                voice = &default;
+                status = voice.say(chunk)?;
+            }
             if !status.success() {
                 return Err(ClaudibleError::new(
                     "`say` failed",

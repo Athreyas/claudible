@@ -6,8 +6,8 @@ Nothing here is automatic except what `.github/workflows/release.yml` does when 
 
 1. **Green main.** CI passes. Run `scripts/acceptance.sh` locally.
 2. **Version bump.** Edit `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` updates, move the `Unreleased` heading in `CHANGELOG.md` to the version and date, commit.
-3. **Dry-run the crate.** `cargo publish --dry-run` (builds the packaged crate; uploads nothing). `cargo package --list` shows what ships (45 files, 332.9 KiB, 95.1 KiB compressed at 0.1.0-rc.1; `tests/` is excluded).
-4. **Tag.** `git tag -a v<version> -m "claudible <version>" && git push origin v<version>` (e.g. `v0.1.0-rc.2`) (for a final release, `v0.1.0`). The tag must equal the `Cargo.toml` version prefixed with `v`, or the workflow fails early. Tags containing a `-` are marked as GitHub pre-releases by the workflow.
+3. **Dry-run the crate.** `cargo publish --dry-run` (builds the packaged crate; uploads nothing). `cargo package --list` shows what ships (`tests/` and `docs/` are excluded).
+4. **Tag.** `git tag -a v<version> -m "claudible <version>" && git push origin v<version>` (e.g. `v0.1.0`, or `v0.2.0-rc.1` for a release candidate). The tag must equal the `Cargo.toml` version prefixed with `v`, or the workflow fails early. Tags containing a `-` are marked as GitHub pre-releases by the workflow.
 5. **Wait for the Release workflow.** It builds `aarch64-apple-darwin`, signs and notarizes if secrets are set, and creates a GitHub Release with `claudible-<version>-aarch64-apple-darwin.tar.gz` and its `.sha256`.
 6. **Update the formula** (see below) and push it to the tap. Skip this for release candidates, and until the tap exists.
 7. **Publish to crates.io** (see below).
@@ -46,7 +46,7 @@ Third-party actions are pinned to full commit SHAs with the release tag in a tra
 
 ## Homebrew tap
 
-The tap repository does not exist yet, and **release candidates are not advertised on Homebrew**: skip this section for `0.1.0-rc.1` and do not mention `brew install` in release notes for it (the workflow's release-candidate notes point to `cargo install` instead). The workflow's notes for a final tag say `cargo install claudible`; mention Homebrew there only once the tap exists.
+The tap repository does not exist yet, and **release candidates are not advertised on Homebrew**: skip this section for them and do not mention `brew install` in their release notes (the workflow's release-candidate notes point to `cargo install` instead). The workflow's notes for a final tag say `cargo install claudible`; mention Homebrew there only once the tap exists.
 
 The formula template is `packaging/homebrew-claudible/Formula/claudible.rb`, with placeholder version and sha256.
 
@@ -64,7 +64,7 @@ The formula template is `packaging/homebrew-claudible/Formula/claudible.rb`, wit
 ## crates.io
 
 1. Create an API token at crates.io (Account Settings, API Tokens) scoped to publishing `claudible`. Log in with `cargo login` (the token is stored outside the repo).
-2. `cargo publish --dry-run`, then `cargo publish`. A pre-release version such as `0.1.0-rc.1` is not picked by a plain `cargo install claudible`; users need `--version 0.1.0-rc.1`. Publishing cannot be undone (a version can only be yanked).
+2. `cargo publish --dry-run`, then `cargo publish`. A pre-release version such as `0.2.0-rc.1` is not picked by a plain `cargo install claudible`; users need `--version 0.2.0-rc.1`. Publishing cannot be undone (a version can only be yanked).
 3. The crate builds on the user's machine; `ort` downloads a prebuilt ONNX Runtime at build time, so installs need network access.
 4. `rust-version` in `Cargo.toml` was taken from the highest `rust-version` declared by the dependencies; it has not been tested on 1.95 itself. Re-check it when dependencies change.
 
@@ -72,7 +72,7 @@ The formula template is `packaging/homebrew-claudible/Formula/claudible.rb`, wit
 
 On a clean Apple Silicon Mac (or a fresh user account):
 
-1. For a final release: `cargo install claudible` (and separately `brew install Athreyas/claudible/claudible`, once the tap exists). For a release candidate: `cargo install claudible --version 0.1.0-rc.1` only.
+1. For a final release: `cargo install claudible` (and separately `brew install Athreyas/claudible/claudible`, once the tap exists). For a release candidate: `cargo install claudible --version <version>` only.
 2. `claudible --version` shows the new version.
 3. `claudible setup`, choose the system voice. Run a Claude Code session: the reply is spoken, code is skipped.
 4. `claudible doctor` exits 0. `claudible mute` and the menu bar agree.

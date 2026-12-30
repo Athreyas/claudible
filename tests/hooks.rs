@@ -80,11 +80,6 @@ fn install_is_idempotent() {
     assert!(r.added.is_empty());
     assert_eq!(r.already_present.len(), 2);
     assert_eq!(fs::read(&p).unwrap(), first);
-    // different binary path is still "present"
-    let r = install(&p, Path::new("/usr/local/bin/claudible")).unwrap();
-    assert!(r.added.is_empty());
-    assert_eq!(r.already_present.len(), 2);
-    assert_eq!(fs::read(&p).unwrap(), first);
 }
 
 #[test]
@@ -365,4 +360,30 @@ fn restore_backup_replaces_atomically_keeping_mode_and_symlink() {
         .filter(|n| n.contains("tmp"))
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+#[test]
+fn install_repairs_hooks_of_a_copy_that_moved() {
+    let (_d, p) = setup("multi_groups.json");
+    let old = Path::new("/opt/homebrew/bin/claudible");
+    let new = Path::new("/Users/a b/.cargo/bin/claudible");
+    install(&p, old).unwrap();
+    let before = val(&p);
+    let r = install(&p, new).unwrap();
+    assert!(r.added.is_empty());
+    assert_eq!(r.already_present.len(), 2);
+    assert_eq!(our_programs(&p), vec![new.to_path_buf(), new.to_path_buf()]);
+    // Nothing else changed.
+    install(&p, old).unwrap();
+    assert_eq!(val(&p), before);
+}
+
+#[test]
+fn restore_refuses_a_damaged_backup() {
+    let (_d, p) = setup("multi_groups.json");
+    install(&p, &bin()).unwrap();
+    fs::write(bak(&p), "{\"hooks\": {\"Sto").unwrap();
+    let before = fs::read(&p).unwrap();
+    assert!(uninstall(&p, true).is_err());
+    assert_eq!(fs::read(&p).unwrap(), before);
 }

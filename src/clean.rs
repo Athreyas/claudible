@@ -1,6 +1,5 @@
 //! Text cleaning, sentence chunking and read modes (spec 5.3).
 
-use crate::config::ReadMode;
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -54,6 +53,19 @@ fn is_list_marker(trimmed: &str) -> bool {
     patterns().bullet.is_match(trimmed)
 }
 
+/// Whether a token with a slash is a file path rather than words such as
+/// "read/write": it is rooted, has several slashes, or ends like a file.
+fn is_path(tok: &str) -> bool {
+    let t = tok
+        .trim_start_matches(['(', '[', '"', '\'', '*', '_'])
+        .trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '"', '\'', '*']);
+    let last = t.rsplit('/').next().unwrap_or("");
+    t.starts_with(['/', '~', '.'])
+        || t.ends_with('/')
+        || t.matches('/').count() > 1
+        || last.contains(['.', ':'])
+}
+
 /// Inline transforms: code spans, links, URLs, paths, emphasis characters.
 fn clean_inline(line: &str) -> String {
     let p = patterns();
@@ -71,7 +83,10 @@ fn clean_inline(line: &str) -> String {
     let words: Vec<String> = s
         .split_whitespace()
         .map(|tok| {
-            if tok.contains('/') {
+            if tok.contains('/') && !is_path(tok) {
+                // Ordinary words: read/write, CI/CD, 24/7.
+                tok.replace('/', " ")
+            } else if tok.contains('/') {
                 let trail: String = tok
                     .chars()
                     .rev()
@@ -218,22 +233,64 @@ pub fn chunk(text: &str, max: usize) -> Vec<String> {
     chunks
 }
 
-/// Only `Summary` truncates (first `sentences` sentences); the other modes
-/// return the text unchanged (source selection happens elsewhere).
-pub fn apply_read_mode(text: &str, mode: ReadMode, sentences: u8) -> String {
-    match mode {
-        ReadMode::Summary => split_sentences(text)
-            .into_iter()
-            .take(sentences as usize)
-            .collect::<Vec<_>>()
-            .join(" "),
-        ReadMode::FinalAnswer | ReadMode::Everything => text.to_string(),
+/// The first `n` sentences of an already cleaned reply. The code cue is not
+/// one of them, and is left out at the end, where nothing follows it.
+pub fn summary(cleaned: &str, n: u8) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut left = n.max(1);
+    for s in split_sentences(cleaned) {
+        if s != CODE_CUE {
+            if left == 0 {
+                break;
+            }
+            left -= 1;
+        }
+        out.push(s);
     }
+    while out.len() > 1 && out.last().is_some_and(|s| s == CODE_CUE) {
+        out.pop();
+    }
+    out.join(" ")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn summary_never_speaks_code_and_keeps_what_follows_it() {
+        let t = "I fixed the bug.\n\n```rust\nlet x = secret(1);\n```\n\nAll tests pass now. Ship it. Bye.";
+        assert_eq!(
+            summary(&clean(t, true), 3),
+            "I fixed the bug. Code block skipped. All tests pass now. Ship it."
+        );
+        assert_eq!(summary(&clean(t, true), 1), "I fixed the bug.");
+        let table = "Results are in.\n| a | b |\n|---|---|\nRun this.\n$ rm -rf build\nDone.";
+        assert_eq!(
+            summary(&clean(table, true), 5),
+            "Results are in. Run this. Done."
+        );
+        assert_eq!(summary("One. Two.", 0), "One.");
+    }
+
+    #[test]
+    fn words_joined_by_a_slash_are_read() {
+        assert_eq!(
+            clean("It has read/write access and/or CI/CD, 24/7.", true),
+            "It has read write access and or CI CD, 24 7."
+        );
+        for path in [
+            "src/lib.rs",
+            "a/b/c",
+            "/etc",
+            "~/x",
+            "./run",
+            "docs/",
+            "src/a:12",
+        ] {
+            assert_eq!(clean(&format!("See {path} now"), true), "See now", "{path}");
+        }
+    }
 
     #[test]
     fn fenced_block_becomes_cue() {
@@ -425,12 +482,7 @@ mod tests {
     #[test]
     fn summary_returns_first_three_sentences() {
         let t = "One. Two! Three? Four. Five.";
-        assert_eq!(apply_read_mode(t, ReadMode::Summary, 3), "One. Two! Three?");
-        assert_eq!(apply_read_mode(t, ReadMode::Everything, 3), t);
-        assert_eq!(apply_read_mode(t, ReadMode::FinalAnswer, 3), t);
-        assert_eq!(
-            apply_read_mode("Only one.", ReadMode::Summary, 3),
-            "Only one."
-        );
+        assert_eq!(summary(t, 3), "One. Two! Three?");
+        assert_eq!(summary("Only one.", 3), "Only one.");
     }
 }

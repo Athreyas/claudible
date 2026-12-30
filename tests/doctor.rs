@@ -74,6 +74,20 @@ fn uninstall_removes_hooks_login_item_state() {
     full_install(&p);
     let ctl = FakeCtl::default();
     claudible::login_item::enable(&p.launch_agents, Path::new(BIN), &ctl).unwrap();
+    let state = &p.state_dir;
+    let archive = state.join("archive");
+    fs::create_dir_all(&archive).unwrap();
+    for f in [
+        state.join("menubar.lock"),
+        state.join("speaking.lock"),
+        state.join("download.lock"),
+        state.join("kokoro-1-0.wav"),
+        archive.join("abc.json"),
+        archive.join("abc.json.corrupt"),
+        claudible::log::old_log(&p),
+    ] {
+        fs::write(f, b"").unwrap();
+    }
     // unrelated agent must survive
     fs::write(p.launch_agents.join("com.example.unrelated.plist"), b"x").unwrap();
     run_uninstall(&p, false, false, &ctl).unwrap();
@@ -83,6 +97,14 @@ fn uninstall_removes_hooks_login_item_state() {
     assert!(!p.config_file.exists() && !p.mute_flag.exists());
     assert!(!p.log_file.exists() && !p.last_reply.exists());
     assert!(p.models_dir.join("kokoro.onnx").exists());
+    assert!(!claudible::log::old_log(&p).exists());
+    let left: Vec<_> = fs::read_dir(state)
+        .map(|d| d.map(|e| e.unwrap().path()).collect())
+        .unwrap_or_default();
+    assert!(
+        left.iter().all(|f| p.models_dir.starts_with(f)),
+        "left behind: {left:?}"
+    );
     assert!(p.launch_agents.join("com.example.unrelated.plist").exists());
 }
 
@@ -157,4 +179,26 @@ fn doctor_kokoro_model_check_needs_exact_sizes_and_exact_fix() {
     let c = find(&cs, "Kokoro model");
     assert!(!c.ok);
     assert_eq!(c.fix.as_deref(), Some("run: claudible kokoro install"));
+}
+
+#[test]
+fn doctor_reports_a_moved_program_and_a_broken_config() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    hooks::install(&p.claude_settings, Path::new("/nonexistent/claudible")).unwrap();
+    fs::create_dir_all(&p.config_dir).unwrap();
+    fs::write(&p.config_file, "speed = \n").unwrap();
+    claudible::mute::set_muted(&p, true).unwrap();
+    let cs = doctor(&p);
+    let c = find(&cs, "program that is gone");
+    assert!(!c.ok && c.fix.as_deref().unwrap().contains("claudible setup"));
+    assert!(!find(&cs, "Settings file readable").ok);
+    assert!(find(&cs, "Muted").ok);
+    // A copy that is there raises nothing.
+    hooks::install(
+        &p.claude_settings,
+        Path::new(env!("CARGO_BIN_EXE_claudible")),
+    )
+    .unwrap();
+    assert!(!doctor(&p).iter().any(|c| c.name.contains("gone")));
 }

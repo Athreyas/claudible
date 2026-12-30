@@ -1,7 +1,7 @@
 //! `claudible upgrade`: find a newer release on crates.io, install it the
 //! same way this copy was installed, and restart the menu-bar app so the new
-//! version is the one running. The only network use besides the Kokoro
-//! download, and only when asked for.
+//! version is the one running. The menu-bar app also uses the version check on
+//! its own, unless `check_updates` is off.
 use crate::paths::Paths;
 use crate::{ClaudibleError, Result};
 use semver::Version;
@@ -34,12 +34,14 @@ pub fn install_kind(exe: &Path, cargo_home: &Path) -> InstallKind {
 
 /// `CARGO_HOME`, else `~/.cargo` (the real home: cargo ignores CLAUDIBLE_HOME).
 pub fn cargo_home() -> PathBuf {
-    std::env::var_os("CARGO_HOME")
+    let home = std::env::var_os("CARGO_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cargo")
-        })
+        });
+    // Compared with the program's own path, which has its links resolved too.
+    home.canonicalize().unwrap_or(home)
 }
 
 /// The newest version worth offering. A release candidate follows newer
@@ -144,54 +146,103 @@ pub fn cargo_install(cargo_home: &Path, version: &Version) -> Result<()> {
     }
 }
 
-/// Process ids of other running `claudible menubar` processes.
-fn menubar_pids() -> Vec<u32> {
+/// Process ids of the running menu-bar app: the one the lock file names, else
+/// (an app older than 0.1.0) whatever runs as `claudible menubar`.
+fn menubar_pids(paths: &Paths) -> Vec<u32> {
+    if let Some(pid) = crate::menubar::lock::holder(paths) {
+        return vec![pid];
+    }
     let Some(mut sys) = sysinfo::System::new().ok() else {
         return Vec::new();
     };
-    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    // Command lines are only read when asked for.
+    sys.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::nothing().with_cmd(sysinfo::UpdateKind::Always),
+    );
     let me = std::process::id();
     sys.processes()
         .iter()
-        .filter(|(pid, p)| {
-            pid.as_u32() != me
-                && p.cmd()
-                    .first()
-                    .is_some_and(|a| Path::new(a).file_name().is_some_and(|n| n == "claudible"))
-                && p.cmd().get(1).is_some_and(|a| a == "menubar")
-        })
+        .filter(|(pid, p)| pid.as_u32() != me && is_menubar_command(p.cmd()))
         .map(|(pid, _)| pid.as_u32())
         .collect()
 }
 
-/// Restart a running menu-bar app so it runs the new binary. Returns true if
-/// one was restarted. Nothing happens when none is running.
-pub fn restart_menubar(paths: &Paths, bin: &Path) -> bool {
-    if !crate::menubar::lock::is_held(paths) {
-        return false;
+fn is_menubar_command(cmd: &[std::ffi::OsString]) -> bool {
+    cmd.first()
+        .is_some_and(|a| Path::new(a).file_name().is_some_and(|n| n == "claudible"))
+        && cmd.get(1).is_some_and(|a| a == "menubar")
+}
+
+/// Stop the running menu-bar app, if any, and wait for it to be gone.
+/// Returns false only if one is still running.
+pub fn stop_menubar(paths: &Paths) -> bool {
+    use crate::menubar::lock::is_held;
+    if !is_held(paths) {
+        return true;
     }
-    for pid in menubar_pids() {
-        // SAFETY: plain signal to a pid we just found by name and arguments.
+    for pid in menubar_pids(paths) {
+        // SAFETY: plain signal to a pid just identified as our menu-bar app.
         unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
     }
     let deadline = Instant::now() + Duration::from_secs(5);
-    while crate::menubar::lock::is_held(paths) && Instant::now() < deadline {
+    while is_held(paths) {
+        if Instant::now() >= deadline {
+            return false;
+        }
         std::thread::sleep(Duration::from_millis(100));
+    }
+    true
+}
+
+/// What `restart_menubar` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Restart {
+    NotRunning,
+    Restarted,
+    /// The old app is still running, or the new one did not start.
+    Failed,
+}
+
+/// Restart a running menu-bar app so it runs the new binary.
+pub fn restart_menubar(paths: &Paths, bin: &Path) -> Restart {
+    if !crate::menubar::lock::is_held(paths) {
+        return Restart::NotRunning;
+    }
+    if !stop_menubar(paths) {
+        return Restart::Failed;
     }
     let mut cmd = Command::new(bin);
     cmd.arg("menubar")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    // Its own session, so closing this terminal does not end it.
+    own_session(&mut cmd);
+    if cmd.spawn().is_err() {
+        return Restart::Failed;
+    }
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !crate::menubar::lock::is_held(paths) {
+        if Instant::now() >= deadline {
+            return Restart::Failed;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Restart::Restarted
+}
+
+/// Give the child its own session: closing this terminal does not end it, and
+/// neither does launchd when it cleans up after the app that started it.
+pub fn own_session(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: setsid is async-signal-safe and touches no shared state.
     unsafe {
-        use std::os::unix::process::CommandExt;
         cmd.pre_exec(|| {
             libc::setsid();
             Ok(())
         });
     }
-    cmd.spawn().is_ok()
 }
 
 #[cfg(test)]
@@ -265,6 +316,29 @@ mod tests {
                 home
             ),
             InstallKind::Other
+        );
+    }
+
+    #[test]
+    fn recognises_the_menubar_command() {
+        let cmd = |a: &[&str]| a.iter().map(Into::into).collect::<Vec<_>>();
+        assert!(is_menubar_command(&cmd(&[
+            "/Users/a/.cargo/bin/claudible",
+            "menubar"
+        ])));
+        assert!(!is_menubar_command(&cmd(&["claudible", "speak"])));
+        assert!(!is_menubar_command(&cmd(&["vim", "menubar"])));
+        assert!(!is_menubar_command(&[]));
+    }
+
+    #[test]
+    fn nothing_to_restart_when_no_app_runs() {
+        let d = tempfile::tempdir().unwrap();
+        let p = Paths::under(d.path());
+        assert!(stop_menubar(&p));
+        assert_eq!(
+            restart_menubar(&p, Path::new("/nonexistent")),
+            Restart::NotRunning
         );
     }
 
