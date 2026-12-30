@@ -1,6 +1,7 @@
 //! What the settings window says for a given state. Pure, like `model`.
 use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
 use super::model::{Connection, MenuState};
+use crate::config::EngineKind;
 use crate::heard::Outcome;
 use crate::hooks::Blocked;
 use crate::upgrade::{InstallKind, Renewal};
@@ -109,6 +110,11 @@ pub fn health(s: &MenuState) -> Offer {
     }
 }
 
+/// A natural voice is chosen, but something it needs is missing.
+fn stand_in(s: &MenuState) -> bool {
+    s.engine == EngineKind::Kokoro && (s.espeak_missing || !s.model_installed)
+}
+
 /// Whether replies are read aloud, and what to do if not: a title, then the
 /// line under it with its button. `when` puts a time into words.
 pub fn connection(s: &MenuState, when: impl Fn(u64) -> String) -> (&'static str, Offer) {
@@ -177,6 +183,9 @@ pub fn connection(s: &MenuState, when: impl Fn(u64) -> String) -> (&'static str,
                     "Connected",
                     connect(
                         match &h.outcome {
+                            Outcome::Read if stand_in(s) => {
+                                format!("Last reply read aloud: {at}. In the Mac's own voice, because the natural one isn't ready. See Voice.")
+                            }
                             Outcome::Read => format!("Last reply read aloud: {at}."),
                             Outcome::Muted => format!("The last reply came while muted: {at}."),
                             Outcome::Nothing => {
@@ -331,6 +340,12 @@ mod tests {
             at: 7,
             outcome: Outcome::Read,
         });
+        assert_eq!(say(&s).1, "Last reply read aloud: at 7.");
+        s.engine = EngineKind::Kokoro;
+        s.model_installed = true;
+        s.espeak_missing = true;
+        assert!(say(&s).1.contains("See Voice"));
+        s.espeak_missing = false;
         assert_eq!(say(&s).1, "Last reply read aloud: at 7.");
         s.muted = true;
         assert_eq!(say(&s).2, Some(Action::ToggleMute));
