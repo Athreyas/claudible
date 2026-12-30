@@ -70,6 +70,55 @@ if [ "$1" = real ]; then
   touch "$T/go.quit"
   cat ~/.local/state/sezit/sezit.log; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
 fi
+if [ "$1" = espeak ] || [ "$1" = routes ]; then
+  full() { screencapture -x "$T/$1.png"; sips -Z 1100 -s format jpeg "$T/$1.png" --out "$T/$1.jpg" >/dev/null; echo "PIC $1 $(base64 -i "$T/$1.jpg" | tr -d '\n')"; }
+  A=/Applications/Sezit.app; X=$A/Contents/MacOS/sezit; S=~/.cargo/bin/sezit; mkdir -p ~/.cargo/bin; export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+  tty() { expect .github/tty.exp "$@" 2>&1 | sed $'s/\x1b\\[[0-9;?]*[A-Za-z]//g' | tr '\r' '\n' | grep -v '^ *$' | tail -${N:-14}; }
+  say_() { pgrep -f '^(/usr/bin/)?say .*-f -$'; }; nat_() { pgrep -x afplay; }; any_() { say_ || nat_; }
+  hush() { w 25 gone any_; sleep 1; }
+  from() { local p; p=$(ps -o command= -p "$(ps -o ppid= -p "$( (say_; nat_) | head -1)")"); case "$p" in *"$2"*) ok "$1";; *) no "$1 (by $p)";; esac; }
+fi
+if [ "$1" = espeak ]; then
+  python3 -c 'import json; print(json.dumps({"type":"user","message":{"role":"user","content":"Hi"}})); print(json.dumps({"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Hello there, this reply has a few more words to say."}]}}))' > "$T/t.jsonl"
+  reply() { local b=${1:-$S}; echo "{\"session_id\":\"a\",\"transcript_path\":\"$T/t.jsonl\",\"cwd\":\"/tmp\",\"hook_event_name\":\"Stop\"}" | env -i HOME="$HOME" PATH=/usr/bin:/bin "$b" speak; }
+  natural() { reply $2; if w 25 nat_; then ok "$1: natural voice"; else no "$1: natural voice"; tail -4 ~/.local/state/sezit/sezit.log; fi; hush; }
+  mac() { reply $2; if w 15 say_; then ok "$1: Mac's voice"; else no "$1: Mac's voice"; tail -4 ~/.local/state/sezit/sezit.log; fi; hush; }
+  K=/opt/homebrew/opt/espeak-ng; nodata() { mv "$(cd $K && pwd -P)/share/espeak-ng-data" "$T/data.$RANDOM"; echo dog | /opt/homebrew/bin/espeak-ng -q --ipa; echo "      broken: exit $?"; }
+  brew list espeak-ng >/dev/null 2>&1 && brew uninstall --ignore-dependencies espeak-ng
+  cp target/release/sezit "$S"
+  echo "== setup, new, espeak-ng missing, answer no"; VOICE='\033\[B\r' ESPEAK=n MODEL=y SAVE=n LOGIN=n N=30 tty "$S" setup; t "nothing installed without a yes" gone brew list espeak-ng
+  mac "missing"
+  echo "== doctor, answer yes"; ESPEAK=y tty "$S" doctor; natural "after doctor, no file edited"
+  echo "== broken: no data; setup with Kokoro already chosen"; nodata; mac "broken"; VOICE='\r' ESPEAK=y SAVE=n LOGIN=n N=30 tty "$S" setup; natural "after setup repaired it"
+  echo "== broken: a library is gone; doctor"; brew uninstall --ignore-dependencies pcaudiolib; echo dog | /opt/homebrew/bin/espeak-ng -q --ipa; mac "library gone"; ESPEAK=y tty "$S" doctor; natural "after doctor repaired it"
+  echo "== not linked"; brew unlink espeak-ng; natural "installed but not linked"; brew link espeak-ng
+  echo "== a leftover ESPEAK_DATA_PATH"; echo "{\"session_id\":\"a\",\"transcript_path\":\"$T/t.jsonl\",\"cwd\":\"/tmp\",\"hook_event_name\":\"Stop\"}" | ESPEAK_DATA_PATH=/nowhere "$S" speak; t "leftover data path: natural voice" w 25 nat_; hush
+  echo "== settings with a voice and an engine that aren't there"; printf 'engine = "kokoro"\nkokoro_voice = "af_nobody"\nspeed = "fast"\n' > ~/.config/sezit/config.toml; natural "missing voice"; RESET=y tty "$S" doctor; cat ~/.config/sezit/config.toml | head -20
+  printf 'engine = "piper"\nspeed = "fast"\n' > ~/.config/sezit/config.toml; mac "missing engine"; RESET=y tty "$S" doctor; eq "the rest stays" "$("$S" config get speed)" fast
+  echo "== the app, espeak-ng missing"; "$S" config set engine kokoro; "$S" config set kokoro_voice af_heart; brew uninstall --ignore-dependencies espeak-ng; ESPEAK=n tty packaging/app.sh --install; sleep 4; press "Use This Copy" 0 3; t "General says so" sees "natural voice isn't ready"; full general-missing; mac "app, missing" "$X"
+  press Install 0 2; full general-installing; t "installed by one press" w 180 gone sees "natural voice isn't ready"; natural "app, after Install" "$X"; full general-ready
+  echo "== the app, espeak-ng broken"; nodata; press "Check Now" 0 4; full general-broken; t "says it doesn't work" sees "doesn't work"; press Fix 0 2; t "Fix repairs it" w 180 has "All Good"; natural "app, after Fix" "$X"; full general-fixed
+  echo "== no Homebrew"; brew uninstall --ignore-dependencies espeak-ng; sudo mv /opt/homebrew/bin/brew "$T/brew"; sleep 3; t "app says Homebrew is missing" sees "Homebrew isn't on this Mac"; full general-no-brew; pane Voice; pic voice-no-brew
+  VOICE='\r' SAVE=n LOGIN=n N=30 tty "$S" setup; ESPEAK=y N=5 tty "$S" doctor; mac "no Homebrew"
+  sudo mv "$T/brew" /opt/homebrew/bin/brew; brew install -q espeak-ng >/dev/null 2>&1; natural "installed by hand in a terminal"; ESPEAK=y tty packaging/app.sh | tail -3
+  cat ~/.local/state/sezit/sezit.log | cut -c1-240; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
+fi
+if [ "$1" = routes ]; then
+  npm install -g @anthropic-ai/claude-code >/dev/null 2>&1; claude --version; rm -f ~/.claude/settings.json; W=$RUNNER_TEMP/work; mkdir -p "$W"; W=$(cd "$W" && pwd -P); python3 .github/setup-claude.py "$HOME" stand-in "$W"
+  export ANTHROPIC_BASE_URL=http://127.0.0.1:8765 ANTHROPIC_API_KEY=stand-in CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 TERM=xterm-256color; python3 .github/stub.py 8765 & sleep 1
+  by() { (cd "$W" && claude -p "Say hello" </dev/null) >/dev/null 2>&1; if w 15 any_; then from "$1" "$2"; else no "$1: silent"; tail -4 ~/.local/state/sezit/sezit.log; grep '"command"' ~/.claude/settings.json; fi; hush; }
+  P=~/Library/LaunchAgents/com.sezit.menubar.plist; bars() { pgrep -fl 'sezit menubar|MacOS/sezit$'; }; one() { bars; eq "$1" "$(bars | wc -l | tr -d ' ')" 1; }
+  C=.cargo/bin/sezit; get() { time CARGO_TARGET_DIR=$PWD/target cargo install --locked --path . 2>&1 | tail -3; }
+  echo "== cargo alone"; get; VOICE='\r' SAVE=n LOGIN=y N=20 tty "$S" setup; by "cargo alone" $C; sleep 1; one "one menu bar app"; t "login item: cargo" grep -q "$C" $P
+  echo "== then the app"; packaging/app.sh --install 2>&1 | tail -2; sleep 5; one "the app took the menu bar"; t "says another copy" sees "another copy"; by "until a press, cargo's still reads" $C; press "Use This Copy" 0 3; by "app after cargo" MacOS; t "login item: app" grep -q "$X" $P
+  cargo uninstall sezit 2>&1 | tail -1; by "app, cargo's copy removed" MacOS; "$X" doctor | grep -v "^✓"
+  echo "== updating the app while it's open"; p0=$(pgrep -f MacOS/sezit$); packaging/app.sh --install 2>&1 | tail -1; sleep 5; one "one app after an update"; [ "$p0" != "$(pgrep -f MacOS/sezit$)" ] && ok "and it's the new one" || no "and it's the new one"; by "app after an update" MacOS
+  echo "== then cargo"; get; by "until setup, the app still reads" MacOS; VOICE='\r' SAVE=n LOGIN=y N=20 tty "$S" setup; by "cargo after the app" $C; t "login item: cargo again" grep -q "$C" $P; sleep 1; one "cargo's took the menu bar"
+  echo "== the one in use is removed"; pkill -f "sezit menubar"; cargo uninstall sezit 2>&1 | tail -1; open "$A"; sleep 5; t "the app sees it's gone" sees "a copy that's gone"; press "Use This Copy" 0 3; by "app takes over from a missing cargo copy" MacOS
+  pkill -f MacOS/sezit; mv "$A" ~/.Trash/away.app; get; HOOKS=y N=30 tty "$S" doctor; by "cargo takes over from a missing app" $C; t "login item follows" grep -q "$C" $P
+  echo "== the app alone"; "$S" uninstall </dev/null | tail -2; cargo uninstall sezit 2>&1 | tail -1; packaging/app.sh --install 2>&1 | tail -1; sleep 5; press Connect 0 3; by "app alone" MacOS; press "Open at Login" 0 2; t "login item: app alone" grep -q "$X" $P; press "Check Now" 0 3; t "all good" has "All Good"
+  cat ~/.local/state/sezit/sezit.log | cut -c1-240; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
+fi
 if [ "$1" = ship ]; then
   full() { screencapture -x "$T/$1.png"; sips -Z 1100 -s format jpeg "$T/$1.png" --out "$T/$1.jpg" >/dev/null; echo "PIC $1 $(base64 -i "$T/$1.jpg" | tr -d '\n')"; }
   brew list espeak-ng >/dev/null 2>&1 && echo "note: espeak-ng is already here from Homebrew"; which cmake
