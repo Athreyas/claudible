@@ -35,6 +35,8 @@ First full release: `cargo install sezit`, with no version to type.
 
 ### Fixed
 
+- `sezit doctor` says why replies are quiet: what became of the last one, a Mac whose sound is off, and settings of yours or your organization's that keep Claude Code from running hooks.
+- Saving a transcript no longer holds up the reading. macOS can ask before the first file goes into Documents, and nothing was read until someone answered.
 - The open menu no longer closes by itself when something changes, such as the download percentage.
 - `sezit upgrade` restarts the menu-bar app. The release candidates said so, but left the old version running.
 - Turning off Open at Login in the menu no longer quits the app and leaves the setting on.
