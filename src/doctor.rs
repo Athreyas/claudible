@@ -314,6 +314,19 @@ pub fn doctor(paths: &Paths) -> Vec<Check> {
             .with(Repair::Settings),
         );
     }
+    if let Some(v) = config.as_ref().ok().map(|c| &c.kokoro_voice) {
+        let natural = crate::menubar::voices::kokoro_voices(paths, true);
+        if !natural.is_empty() && !natural.contains(v) {
+            out.push(
+                check(
+                    &format!("Natural voice \"{v}\" exists"),
+                    false,
+                    "Pick another under Voice in the menu, or run `sezit voices`",
+                )
+                .with(Repair::Settings),
+            );
+        }
+    }
     if let Some(v) = config.as_ref().ok().and_then(|c| c.voice.as_ref()) {
         if !crate::menubar::voices::say_voice_exists(v) {
             out.push(
