@@ -1,13 +1,13 @@
-use claudible::archive::{
+use sezit::archive::{
     append_turns, archive_transcript, archive_transcript_at, SessionHint, SessionInfo,
 };
-use claudible::config::Config;
-use claudible::engine::Engine;
-use claudible::mute::set_muted;
-use claudible::paths::Paths;
-use claudible::speech::run_hook;
-use claudible::transcript::{Role, Turn};
-use claudible::Result;
+use sezit::config::Config;
+use sezit::engine::Engine;
+use sezit::mute::set_muted;
+use sezit::paths::Paths;
+use sezit::speech::run_hook;
+use sezit::transcript::{Role, Turn};
+use sezit::Result;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

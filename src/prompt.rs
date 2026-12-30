@@ -6,6 +6,11 @@ use std::io::IsTerminal;
 /// Interactive questions, abstracted so tests can script the answers.
 pub trait Prompter {
     fn confirm(&self, q: &str, default: bool) -> bool;
+    /// Like `confirm`, but `None` when nobody answered (no terminal, or
+    /// interrupted), so a setting can be left as it is.
+    fn answer(&self, q: &str, default: bool) -> Option<bool> {
+        Some(self.confirm(q, default))
+    }
     /// Pick one option; `default` is the preselected index.
     fn choose(&self, q: &str, opts: &[&str], default: usize) -> usize;
     fn info(&self, msg: &str);
@@ -15,7 +20,8 @@ pub trait Prompter {
 
     /// The opening title.
     fn banner(&self) {
-        self.info("Welcome to claudible: it makes Claude Code speak its replies.");
+        self.info("Welcome to sezit: it makes Claude Code speak its replies.");
+        self.info(crate::SAID);
     }
     /// Start of a numbered section.
     fn step(&self, _n: usize, _total: usize, _title: &str) {}
@@ -70,6 +76,10 @@ pub struct TtyPrompter;
 
 impl Prompter for TtyPrompter {
     fn confirm(&self, q: &str, default: bool) -> bool {
+        self.answer(q, default).unwrap_or(false)
+    }
+
+    fn answer(&self, q: &str, default: bool) -> Option<bool> {
         let result = if std::io::stdin().is_terminal() {
             Confirm::with_theme(&theme())
                 .with_prompt(q)
@@ -78,13 +88,11 @@ impl Prompter for TtyPrompter {
         } else {
             Err(std::io::Error::other("stdin is not a terminal").into())
         };
-        match resolve_confirm(result) {
-            Some(answer) => answer,
-            None => {
-                println!("skipped (non-interactive): {q}");
-                false
-            }
+        let answer = resolve_confirm(result);
+        if answer.is_none() {
+            println!("skipped (non-interactive): {q}");
         }
+        answer
     }
 
     fn choose(&self, q: &str, opts: &[&str], default: usize) -> usize {
@@ -109,10 +117,11 @@ impl Prompter for TtyPrompter {
         println!();
         println!(
             "  {}  {}",
-            style("\u{1F50A} claudible").color256(208).bold(),
+            style("\u{1F50A} sezit").color256(208).bold(),
             style(concat!("v", env!("CARGO_PKG_VERSION"))).dim()
         );
         println!("  {}", style("Give Claude Code a voice.").italic());
+        println!("  {}", style(crate::SAID).dim());
         println!("  {rule}");
     }
 

@@ -1,8 +1,6 @@
 //! Model download manager tests against a local tiny_http server only.
-use claudible::models::{
-    ensure_with, is_installed, DiskSpace, Options, PinnedFile, RealDisk, PINNED,
-};
-use claudible::paths::Paths;
+use sezit::models::{ensure_with, is_installed, DiskSpace, Options, PinnedFile, RealDisk, PINNED};
+use sezit::paths::Paths;
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
 use std::path::Path;
@@ -162,11 +160,11 @@ fn opts() -> Options {
     }
 }
 
-fn run(f: &Fixture, base: &str) -> claudible::Result<claudible::models::ModelFiles> {
+fn run(f: &Fixture, base: &str) -> sezit::Result<sezit::models::ModelFiles> {
     ensure_with(&f.paths, base, &f.table, &RealDisk, &opts(), &mut |_, _| {})
 }
 
-fn assert_what_why_fix(e: &claudible::ClaudibleError) {
+fn assert_what_why_fix(e: &sezit::SezitError) {
     assert!(
         !e.what.is_empty() && !e.why.is_empty() && !e.fix.is_empty(),
         "{e:?}"
@@ -221,7 +219,7 @@ fn hash_mismatch_deletes_file_and_errors_with_fix() {
     assert_what_why_fix(&e);
     assert!(e.what.contains("failed verification"));
     assert!(e.why.contains(f.table[0].sha256));
-    assert!(e.fix.contains("claudible kokoro install"));
+    assert!(e.fix.contains("sezit kokoro install"));
     assert!(!f.paths.models_dir.join("tiny-model.bin").exists());
     assert!(!f.paths.models_dir.join("tiny-model.bin.part").exists());
 }
@@ -565,17 +563,36 @@ fn early_eof_keeps_part_and_says_rerun_to_resume() {
     assert_what_why_fix(&e);
     assert!(!e.what.contains("verification"), "{e:?}");
     assert!(e.why.contains("ended early"), "{e:?}");
-    assert!(e.fix.contains("claudible kokoro install") && e.fix.contains("resume"));
+    assert!(e.fix.contains("sezit kokoro install") && e.fix.contains("resume"));
     let part = f.paths.models_dir.join("tiny-model.bin.part");
     assert_eq!(std::fs::read(&part).unwrap(), &f.a[..60_000]);
 }
 
 #[test]
 fn switch_hint_only_while_engine_is_say() {
-    use claudible::config::EngineKind;
+    use sezit::config::EngineKind;
     assert_eq!(
-        claudible::models::switch_hint(EngineKind::Say),
-        Some("To use it, run: claudible config set engine kokoro")
+        sezit::models::switch_hint(EngineKind::Say),
+        Some("To use it, run: sezit config set engine kokoro")
     );
-    assert_eq!(claudible::models::switch_hint(EngineKind::Kokoro), None);
+    assert_eq!(sezit::models::switch_hint(EngineKind::Kokoro), None);
+}
+
+#[test]
+fn damaged_file_is_replaced_only_when_checked() {
+    let d = tempfile::tempdir().unwrap();
+    let paths = Paths::under(d.path());
+    std::fs::create_dir_all(&paths.models_dir).unwrap();
+    let good: &'static str = Box::leak(sha(b"good").into_boxed_str());
+    let file = |name| PinnedFile {
+        name,
+        sha256: good,
+        bytes: 4,
+        url_path: name,
+    };
+    std::fs::write(paths.models_dir.join("a"), b"good").unwrap();
+    std::fs::write(paths.models_dir.join("b"), b"evil").unwrap();
+    sezit::models::remove_damaged(&paths, &[file("a"), file("b"), file("c")]).unwrap();
+    assert!(paths.models_dir.join("a").exists());
+    assert!(!paths.models_dir.join("b").exists());
 }

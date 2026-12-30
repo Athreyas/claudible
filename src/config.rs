@@ -1,4 +1,4 @@
-use crate::error::{ClaudibleError, Result};
+use crate::error::{Result, SezitError};
 use crate::paths::Paths;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -130,7 +130,7 @@ fn is_unset(p: &Path) -> bool {
 }
 
 fn default_archive_dir(paths: &Paths) -> PathBuf {
-    paths.home.join("Documents/claudible/transcripts")
+    paths.home.join("Documents/sezit/transcripts")
 }
 
 /// Expand a leading `~`/`~/` and require an absolute path: the hook runs in
@@ -145,7 +145,7 @@ fn absolute_dir(key: &str, value: &str, home: &Path) -> Result<PathBuf> {
         PathBuf::from(value)
     };
     if value.is_empty() || !expanded.is_absolute() {
-        return Err(ClaudibleError::new(
+        return Err(SezitError::new(
             format!("Can't set config key '{key}'"),
             format!("'{value}' is not an absolute path"),
             "Use an absolute path such as /Users/you/transcripts, or one starting with ~/",
@@ -154,8 +154,8 @@ fn absolute_dir(key: &str, value: &str, home: &Path) -> Result<PathBuf> {
     Ok(expanded)
 }
 
-fn bad_value(key: &str, value: &str, valid: &str) -> ClaudibleError {
-    ClaudibleError::new(
+fn bad_value(key: &str, value: &str, valid: &str) -> SezitError {
+    SezitError::new(
         format!("Can't set config key '{key}'"),
         format!("'{value}' is not a valid value"),
         format!("Use one of: {valid}"),
@@ -168,6 +168,36 @@ fn parse_bool(key: &str, value: &str) -> Result<bool> {
         "false" => Ok(false),
         _ => Err(bad_value(key, value, "true|false")),
     }
+}
+
+/// The settings in `text` that can be read, each on its own.
+fn keep_usable(text: &str, dropped: &mut Vec<String>) -> toml::Table {
+    let mut kept = toml::Table::new();
+    // Every setting is one line, so a line that can't be read costs only itself.
+    let whole = text.parse::<toml::Table>();
+    let entries: Vec<(String, toml::Value)> = match whole {
+        Ok(t) => t.into_iter().collect(),
+        Err(_) => text
+            .lines()
+            .filter_map(|l| match l.parse::<toml::Table>() {
+                Ok(t) => Some(t),
+                Err(_) => {
+                    dropped.push(format!("a line that can't be read: {}", l.trim()));
+                    None
+                }
+            })
+            .flatten()
+            .collect(),
+    };
+    for (key, value) in entries {
+        let alone = toml::Table::from_iter([(key.clone(), value.clone())]);
+        if toml::Value::Table(alone).try_into::<Config>().is_ok() {
+            kept.insert(key, value);
+        } else {
+            dropped.push(format!("{key} can't be {value}"));
+        }
+    }
+    kept
 }
 
 impl Config {
@@ -189,7 +219,7 @@ impl Config {
                 return Ok(Config::defaults_for(paths))
             }
             Err(e) => {
-                return Err(ClaudibleError::new(
+                return Err(SezitError::new(
                     format!("Can't read {}", paths.config_file.display()),
                     e.to_string(),
                     "Check the file's permissions, or delete it to restore defaults",
@@ -197,11 +227,11 @@ impl Config {
             }
         };
         let mut cfg: Config = toml::from_str(&text).map_err(|e| {
-            ClaudibleError::new(
+            SezitError::new(
                 format!("Can't parse {}", paths.config_file.display()),
                 e.to_string().trim().to_string(),
                 format!(
-                    "Fix the file by hand, delete it to restore defaults, or run `claudible config set <key> <value>` (keys: {KEYS})"
+                    "Fix that line by hand, or delete the file to restore the defaults (keys: {KEYS})"
                 ),
             )
         })?;
@@ -211,7 +241,7 @@ impl Config {
             crate::log::log(
                 paths,
                 &format!(
-                    "ignoring relative archive_dir '{}' in {}; using the default (set an absolute path with `claudible config set archive_dir /path`)",
+                    "ignoring relative archive_dir '{}' in {}; using the default (set an absolute path with `sezit config set archive_dir /path`)",
                     cfg.archive_dir.display(),
                     paths.config_file.display()
                 ),
@@ -221,9 +251,49 @@ impl Config {
         Ok(cfg)
     }
 
+    /// Put right what an older version or an edit by hand left in the settings
+    /// file: values that can't be used go back to their defaults, one by one,
+    /// and the rest stays. Returns what was changed, for telling the person.
+    pub fn repair(paths: &Paths) -> Result<Vec<String>> {
+        let mut changed = Vec::new();
+        let mut cfg = match Config::load(paths) {
+            Ok(cfg) => cfg,
+            Err(broken) => {
+                let text = std::fs::read_to_string(&paths.config_file).map_err(|_| broken)?;
+                let kept = keep_usable(&text, &mut changed);
+                let mut cfg: Config = toml::Value::Table(kept).try_into().unwrap_or_default();
+                if !cfg.archive_dir.is_absolute() {
+                    cfg.archive_dir = default_archive_dir(paths);
+                }
+                // The one thing here that can't be worked out again.
+                let copy = paths.config_file.with_extension("toml.broken");
+                let _ = crate::fsutil::write_atomic(&copy, text.as_bytes(), 0o600);
+                cfg
+            }
+        };
+        if let Some(v) = &cfg.voice {
+            if !crate::menubar::voices::say_voice_exists(v) {
+                changed.push(format!("the system voice \"{v}\" is not on this Mac"));
+                cfg.voice = None;
+            }
+        }
+        let natural = crate::menubar::voices::kokoro_voices(paths, true);
+        if !natural.is_empty() && !natural.contains(&cfg.kokoro_voice) {
+            changed.push(format!(
+                "there is no natural voice \"{}\"",
+                cfg.kokoro_voice
+            ));
+            cfg.kokoro_voice = Config::default().kokoro_voice;
+        }
+        if !changed.is_empty() {
+            cfg.save(paths)?;
+        }
+        Ok(changed)
+    }
+
     pub fn save(&self, paths: &Paths) -> Result<()> {
         let io_err = |what: String, e: std::io::Error| {
-            ClaudibleError::new(
+            SezitError::new(
                 what,
                 e.to_string(),
                 "Check that the directory exists and is writable",
@@ -231,7 +301,7 @@ impl Config {
         };
         crate::fsutil::create_private_dir(&paths.config_dir)?;
         let text = toml::to_string_pretty(self).map_err(|e| {
-            ClaudibleError::new(
+            SezitError::new(
                 "Can't serialise config",
                 e.to_string(),
                 "Report this as a bug",
@@ -276,6 +346,8 @@ impl Config {
             "voice" => {
                 self.voice = match value {
                     "" | "none" => None,
+                    // The name `sezit voices` lists for it.
+                    v if v.eq_ignore_ascii_case(crate::menubar::voices::SYSTEM_DEFAULT) => None,
                     v => Some(v.to_string()),
                 }
             }
@@ -330,10 +402,12 @@ impl Config {
                 .into_iter()
                 .find(|(k, cur)| *k != key && v != crate::shortcuts::OFF && **cur == v);
                 if let Some((other, _)) = taken {
-                    return Err(ClaudibleError::new(
+                    return Err(SezitError::new(
                         format!("Can't use {v} for {key}"),
                         format!("{other} already uses it"),
-                        format!("Pick another shortcut, or first run `claudible config set {other} off`"),
+                        format!(
+                            "Pick another shortcut, or first run `sezit config set {other} off`"
+                        ),
                     ));
                 }
                 match key {
@@ -343,7 +417,7 @@ impl Config {
                 }
             }
             _ => {
-                return Err(ClaudibleError::new(
+                return Err(SezitError::new(
                     format!("Can't set config key '{key}'"),
                     "it is not a known key",
                     format!("Valid keys: {KEYS}"),
@@ -374,10 +448,7 @@ mod tests {
         assert_eq!(c.summary_sentences, 3);
         assert!(c.code_notice);
         assert!(!c.archive_enabled);
-        assert_eq!(
-            c.archive_dir,
-            Path::new("/h/Documents/claudible/transcripts")
-        );
+        assert_eq!(c.archive_dir, Path::new("/h/Documents/sezit/transcripts"));
         assert_eq!(c.kokoro_voice, "af_heart");
         assert_eq!(
             [Speed::Slow, Speed::Normal, Speed::Fast, Speed::Faster].map(|s| s.wpm()),
@@ -444,15 +515,12 @@ mod tests {
         let c = Config::load(&paths).unwrap();
         assert_eq!(
             c.archive_dir,
-            dir.path().join("Documents/claudible/transcripts")
+            dir.path().join("Documents/sezit/transcripts")
         );
         // A missing file resolves the same way.
         let d2 = tempfile::tempdir().unwrap();
         let c = Config::load(&Paths::under(d2.path())).unwrap();
-        assert_eq!(
-            c.archive_dir,
-            d2.path().join("Documents/claudible/transcripts")
-        );
+        assert_eq!(c.archive_dir, d2.path().join("Documents/sezit/transcripts"));
     }
 
     #[test]
@@ -481,7 +549,7 @@ mod tests {
         let c = Config::load(&paths).unwrap();
         assert_eq!(
             c.archive_dir,
-            dir.path().join("Documents/claudible/transcripts")
+            dir.path().join("Documents/sezit/transcripts")
         );
         let log = std::fs::read_to_string(&paths.log_file).unwrap();
         assert!(log.contains("archive_dir"), "{log}");
@@ -494,11 +562,7 @@ mod tests {
         std::fs::create_dir_all(&paths.config_dir).unwrap();
         std::fs::write(&paths.config_file, "speed = [").unwrap();
         let e = Config::load(&paths).unwrap_err();
-        assert!(
-            e.fix.contains("claudible config set <key> <value>"),
-            "{}",
-            e.fix
-        );
+        assert!(e.fix.contains("restore the defaults"), "{}", e.fix);
     }
 
     #[test]

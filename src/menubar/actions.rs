@@ -2,12 +2,13 @@
 //! effects (launchctl, child processes, installer, notifications) so tests
 //! never touch the real system.
 use crate::config::{Config, EngineKind, ReadMode, Speed};
+use crate::doctor::Repair;
 use crate::log::log;
-use crate::login_item::{self, LaunchCtl};
+use crate::login_item;
 use crate::models::{self, ModelInstaller};
 use crate::notify::Notifier;
 use crate::paths::Paths;
-use crate::{doctor, mute, speech, ClaudibleError, Result};
+use crate::{doctor, mute, speech, Result, SezitError};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,18 +19,39 @@ pub enum Action {
     ToggleMute,
     StopReading,
     RepeatLast,
-    SetVoice(String),
+    /// Use this voice, switching to its engine.
+    SetVoice(EngineKind, String),
     SetSpeed(Speed),
-    SetEngine(EngineKind),
+    /// Download the Kokoro voices, then switch to them.
     DownloadKokoro,
+    /// Install espeak-ng, or repair the one that is there.
     InstallEspeak,
+    /// Open Homebrew's page: it installs espeak-ng.
+    GetHomebrew,
     Upgrade,
     SetReadMode(ReadMode),
     ToggleCodeNotice,
     ToggleArchive,
     TestVoice,
+    /// Play a sample of this voice without choosing it.
+    PlayVoice(String),
     ToggleLoginItem,
+    /// Change one setting, as `sezit config set` does.
+    Set(&'static str, String),
+    ResetShortcuts,
+    /// Add or repair the hooks in Claude Code's settings.
+    Connect,
     RunDoctor,
+    /// Like `RunDoctor`, with the result in the settings window.
+    CheckHealth,
+    /// Put right what the health check found.
+    Repair(Repair),
+    CheckUpdates,
+    /// Open the download page in the browser.
+    OpenDownloads,
+    /// Remove the hooks, the login item and the settings, and quit.
+    Uninstall,
+    Settings,
     About,
     Quit,
 }
@@ -40,16 +62,21 @@ pub enum Outcome {
     /// Mute flag now has this value.
     Muted(bool),
     Stopped,
-    /// A child `claudible` process was started.
+    /// A child `sezit` process was started.
     Spawned,
     ConfigChanged,
     ArchiveToggled(bool),
     LoginItem(bool),
+    Connected,
+    Checked,
     DownloadFinished,
     /// The download failed; the failure was already notified.
     DownloadFailed,
-    /// A notification summarising the doctor run / about was shown.
+    /// A notification with the result was shown.
     Notified,
+    /// For the menu-bar loop to do: it owns the main thread.
+    ShowAbout,
+    ShowSettings,
     Quit,
 }
 
@@ -74,10 +101,10 @@ impl Spawner for RealSpawner {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| {
-                ClaudibleError::new(
-                    format!("Can't start `claudible {}`", args.join(" ")),
+                SezitError::new(
+                    format!("Can't start `sezit {}`", args.join(" ")),
                     format!("{}: {e}", bin.display()),
-                    "Re-run `claudible setup` so the app knows where claudible is installed",
+                    "Re-run `sezit setup` so the app knows where sezit is installed",
                 )
             })?;
         // Reap it off-thread; the child speaks on its own.
@@ -88,21 +115,18 @@ impl Spawner for RealSpawner {
     }
 
     fn run_wait(&self, bin: &Path, args: &[&str], log: &Path) -> Result<()> {
-        let open = || {
-            std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(log)
-        };
+        let open = || crate::log::open(log);
         let mut cmd = Command::new(bin);
         cmd.args(args).stdin(Stdio::null());
+        // `upgrade` stops this app and must outlive it.
+        crate::upgrade::own_session(&mut cmd);
         match (open(), open()) {
             (Ok(o), Ok(e)) => cmd.stdout(o).stderr(e),
             _ => cmd.stdout(Stdio::null()).stderr(Stdio::null()),
         };
-        let what = format!("`claudible {}` failed", args.join(" "));
+        let what = format!("`sezit {}` failed", args.join(" "));
         let status = cmd.status().map_err(|e| {
-            ClaudibleError::new(
+            SezitError::new(
                 what.clone(),
                 e.to_string(),
                 "Run it in a terminal to see why",
@@ -111,13 +135,10 @@ impl Spawner for RealSpawner {
         if status.success() {
             Ok(())
         } else {
-            Err(ClaudibleError::new(
+            Err(SezitError::new(
                 what,
                 format!("it exited with {status}; details are in {}", log.display()),
-                format!(
-                    "Run `claudible {}` in a terminal to see why",
-                    args.join(" ")
-                ),
+                format!("Run `sezit {}` in a terminal to see why", args.join(" ")),
             ))
         }
     }
@@ -125,13 +146,13 @@ impl Spawner for RealSpawner {
 
 pub struct ActionCtx<'a> {
     pub bin: PathBuf,
-    pub ctl: &'a dyn LaunchCtl,
     pub spawner: &'a dyn Spawner,
     pub installer: &'a dyn ModelInstaller,
     pub notifier: &'a dyn Notifier,
 }
 
-const TITLE: &str = "claudible";
+/// The app's name, as people read it.
+pub const TITLE: &str = "Sezit";
 
 /// Serializes every load-modify-save of the config within this process.
 static CONFIG_LOCK: Mutex<()> = Mutex::new(());
@@ -171,9 +192,43 @@ pub enum JobStatus {
     Failed(String),
 }
 
+/// What the settings window's health check found.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub enum Health {
+    #[default]
+    Unknown,
+    Checking,
+    Good,
+    /// The first problem and how to fix it, how many there are, and what can
+    /// be done about the first from here.
+    Bad(String, usize, Option<Repair>),
+}
+
+/// The last check for a newer version.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum UpdateCheck {
+    #[default]
+    Never,
+    Checking,
+    Done,
+    Failed,
+}
+
+static HEALTH: Mutex<Health> = Mutex::new(Health::Unknown);
+static UPDATE_CHECK: Mutex<UpdateCheck> = Mutex::new(UpdateCheck::Never);
+
+pub fn health() -> Health {
+    get(&HEALTH)
+}
+
+pub fn update_check() -> UpdateCheck {
+    get(&UPDATE_CHECK)
+}
+
 static ESPEAK_JOB: Mutex<JobStatus> = Mutex::new(JobStatus::Idle);
 static UPGRADE_JOB: Mutex<JobStatus> = Mutex::new(JobStatus::Idle);
 static UPDATE: Mutex<Option<String>> = Mutex::new(None);
+static APP_DOWNLOAD: Mutex<bool> = Mutex::new(false);
 
 fn get<T: Clone>(m: &Mutex<T>) -> T {
     m.lock().unwrap_or_else(|p| p.into_inner()).clone()
@@ -194,6 +249,11 @@ pub fn upgrade_job() -> JobStatus {
 /// The newer version the update check found, if any.
 pub fn update_available() -> Option<String> {
     get(&UPDATE)
+}
+
+/// Whether that version has a Mac app to download. Only the app asks.
+pub fn app_download() -> bool {
+    get(&APP_DOWNLOAD)
 }
 
 /// Record the update check's result. Returns true if this version is new
@@ -248,7 +308,7 @@ impl Drop for DownloadGuard {
     }
 }
 
-fn describe(e: &ClaudibleError) -> String {
+fn describe(e: &SezitError) -> String {
     format!("{}: {}. {}", e.what, e.why, e.fix)
 }
 
@@ -270,8 +330,13 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             .spawner
             .spawn(&ctx.bin, &["say-test"])
             .map(|_| Outcome::Spawned),
-        Action::SetVoice(name) => update_config(paths, |c| {
-            if c.engine == EngineKind::Kokoro {
+        Action::PlayVoice(name) => ctx
+            .spawner
+            .spawn(&ctx.bin, &["say-test", "--voice", &name])
+            .map(|_| Outcome::Spawned),
+        Action::SetVoice(engine, name) => update_config(paths, |c| {
+            c.engine = engine;
+            if engine == EngineKind::Kokoro {
                 c.kokoro_voice = name;
             } else if name == super::voices::SYSTEM_DEFAULT {
                 c.voice = None;
@@ -292,38 +357,42 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             c.code_notice = !c.code_notice;
             Ok(())
         }),
-        Action::SetEngine(kind) => {
-            let out = update_config(paths, |c| {
-                c.engine = kind;
-                Ok(())
-            })?;
-            // Choosing Kokoro without the model starts the download; speech
-            // uses the system voice until it finishes.
-            if kind == EngineKind::Kokoro && !models::is_installed(paths) {
-                return Ok(download_kokoro(paths, ctx));
-            }
-            Ok(out)
-        }
         Action::ToggleArchive => toggle_archive(paths, ctx),
         Action::ToggleLoginItem => {
             if login_item::is_enabled(&paths.launch_agents) {
-                login_item::disable(&paths.launch_agents, ctx.ctl)?;
+                login_item::remove(&paths.launch_agents)?;
                 Ok(Outcome::LoginItem(false))
             } else {
-                login_item::enable(&paths.launch_agents, &ctx.bin, ctx.ctl)?;
+                login_item::add(&paths.launch_agents, &ctx.bin)?;
                 Ok(Outcome::LoginItem(true))
             }
         }
-        Action::DownloadKokoro => Ok(download_kokoro(paths, ctx)),
+        Action::DownloadKokoro => {
+            let out = download_kokoro(paths, ctx);
+            // Only once the voices are really there, so a failed download
+            // leaves the current voice alone.
+            if models::is_installed(paths) {
+                update_config(paths, |c| {
+                    c.engine = EngineKind::Kokoro;
+                    Ok(())
+                })?;
+            }
+            Ok(out)
+        }
+        Action::GetHomebrew => ctx
+            .spawner
+            .spawn(&crate::tools::system("/usr/bin/open"), &["https://brew.sh"])
+            .map(|()| Outcome::Spawned),
         Action::InstallEspeak => {
             put(&ESPEAK_JOB, JobStatus::Running);
             ctx.notifier.notify(
                 TITLE,
                 "Installing espeak-ng with Homebrew. This takes a minute.",
             );
-            match ctx.installer.install_espeak(Some(&paths.log_file)) {
+            match crate::helper::install(paths, ctx.installer, Some(&paths.log_file)) {
                 Ok(()) => {
                     put(&ESPEAK_JOB, JobStatus::Idle);
+                    put(&HEALTH, Health::Unknown);
                     ctx.notifier
                         .notify(TITLE, "espeak-ng is installed. Kokoro is ready.");
                     Ok(Outcome::Notified)
@@ -336,14 +405,15 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
         }
         Action::Upgrade => {
             put(&UPGRADE_JOB, JobStatus::Running);
-            // `claudible upgrade` restarts this app on the new version when
-            // it succeeds; if it returns, either nothing was installed or it failed.
+            // `sezit upgrade` restarts this app on the new version when it
+            // succeeds. If it returns, there was nothing newer or it failed.
             match ctx
                 .spawner
                 .run_wait(&ctx.bin, &["upgrade"], &paths.log_file)
             {
                 Ok(()) => {
                     put(&UPGRADE_JOB, JobStatus::Idle);
+                    set_update_available(None);
                     Ok(Outcome::Spawned)
                 }
                 Err(e) => {
@@ -352,16 +422,124 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
                 }
             }
         }
+        Action::Set(key, value) => update_config(paths, |c| c.set(key, &value, &paths.home)),
+        Action::ResetShortcuts => update_config(paths, |c| {
+            let new = Config::default();
+            c.shortcut_stop = new.shortcut_stop;
+            c.shortcut_repeat = new.shortcut_repeat;
+            c.shortcut_mute = new.shortcut_mute;
+            Ok(())
+        }),
+        Action::Connect => {
+            let connected = doctor::connect(paths, &ctx.bin, &login_item::RealLaunchCtl);
+            put(&HEALTH, Health::Unknown);
+            connected.map(|()| Outcome::Connected)
+        }
+        Action::Repair(what) => {
+            put(&HEALTH, Health::Checking);
+            let done = match what {
+                Repair::Hooks | Repair::OldName => apply(Action::Connect, paths, ctx),
+                Repair::Settings => Config::repair(paths).map(|_| Outcome::ConfigChanged),
+                Repair::Espeak => apply(Action::InstallEspeak, paths, ctx),
+                Repair::Voices => apply(Action::DownloadKokoro, paths, ctx),
+            };
+            let checked = apply(Action::CheckHealth, paths, ctx);
+            done.and(checked)
+        }
+        Action::CheckHealth => {
+            put(&HEALTH, Health::Checking);
+            let checks = doctor::doctor(paths);
+            let mut failing = checks.iter().filter(|c| !c.ok);
+            let found = match failing.next() {
+                None => Health::Good,
+                Some(first) => Health::Bad(
+                    match &first.fix {
+                        _ if first.repair == Some(Repair::Espeak) => {
+                            "The natural voices need espeak-ng, which is missing or doesn't work. Fix has Homebrew install it.".into()
+                        }
+                        _ if first.repair.is_some() => format!(
+                            "{}. {}",
+                            first.name,
+                            first.repair.map_or("", Repair::promise)
+                        ),
+                        Some(fix) => format!("{}: {fix}", first.name),
+                        None => first.name.clone(),
+                    },
+                    1 + failing.count(),
+                    first.repair,
+                ),
+            };
+            put(&HEALTH, found);
+            Ok(Outcome::Checked)
+        }
+        Action::CheckUpdates => {
+            // The window shows the answer, so there is nothing to announce.
+            check_for_update(paths, None);
+            Ok(Outcome::Checked)
+        }
+        Action::OpenDownloads => ctx
+            .spawner
+            .spawn(
+                &crate::tools::system("/usr/bin/open"),
+                &[crate::upgrade::DOWNLOADS],
+            )
+            .map(|_| Outcome::Spawned),
+        Action::Uninstall => ctx
+            .spawner
+            .run_wait(&ctx.bin, &["uninstall"], &paths.log_file)
+            .map(|_| Outcome::Quit),
         Action::RunDoctor => {
             ctx.notifier.notify(TITLE, &doctor_summary(paths));
             Ok(Outcome::Notified)
         }
-        Action::About => {
-            ctx.notifier
-                .notify(TITLE, &format!("claudible {}", env!("CARGO_PKG_VERSION")));
-            Ok(Outcome::Notified)
-        }
+        Action::Settings => Ok(Outcome::ShowSettings),
+        Action::About => Ok(Outcome::ShowAbout),
         Action::Quit => Ok(Outcome::Quit),
+    }
+}
+
+/// Ask crates.io for a newer version, and tell `notifier` about one that is new
+/// to this process. Returns false if crates.io could not be asked.
+pub fn check_for_update(paths: &Paths, notifier: Option<&dyn Notifier>) -> bool {
+    let Ok(current) = semver::Version::parse(env!("CARGO_PKG_VERSION")) else {
+        return true;
+    };
+    put(&UPDATE_CHECK, UpdateCheck::Checking);
+    match crate::upgrade::fetch_versions() {
+        Ok((max, stable)) => {
+            let newer = crate::upgrade::newer_version(&current, max.as_deref(), stable.as_deref());
+            let app = crate::upgrade::this_install() == crate::upgrade::InstallKind::App;
+            put(
+                &APP_DOWNLOAD,
+                app && newer.as_ref().is_some_and(crate::upgrade::has_download),
+            );
+            let newer = newer.map(|v| v.to_string());
+            if set_update_available(newer.clone()) {
+                if let Some(v) = newer {
+                    log(paths, &format!("update available: {v}"));
+                    if let Some(n) = notifier {
+                        n.notify(
+                            TITLE,
+                            &format!("Sezit {v} is available. Open the menu to update."),
+                        );
+                    }
+                }
+            }
+            put(&UPDATE_CHECK, UpdateCheck::Done);
+            true
+        }
+        Err(e) => {
+            // Tried again every few minutes: once in the log is enough.
+            static LOGGED: Mutex<String> = Mutex::new(String::new());
+            let line = format!("update check failed: {}: {}", e.what, e.why);
+            let mut logged = LOGGED.lock().unwrap_or_else(|p| p.into_inner());
+            if *logged != line {
+                log(paths, &line);
+                *logged = line;
+            }
+            put(&UPDATE_CHECK, UpdateCheck::Failed);
+            false
+        }
     }
 }
 
@@ -377,7 +555,7 @@ pub fn run(action: Action, paths: &Paths, ctx: &ActionCtx) -> Option<Outcome> {
     }
 }
 
-fn report_error(paths: &Paths, notifier: &dyn Notifier, what_ran: &str, e: &ClaudibleError) {
+fn report_error(paths: &Paths, notifier: &dyn Notifier, what_ran: &str, e: &SezitError) {
     let text = describe(e);
     log(paths, &format!("menu action {what_ran} failed: {text}"));
     notifier.notify(TITLE, &text);
@@ -452,7 +630,11 @@ fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
             log(paths, "Kokoro download finished");
             ctx.notifier.notify(
                 TITLE,
-                "The Kokoro voice is ready. Choose it under Engine in the menu.",
+                if crate::deps::espeak_installed() {
+                    "The natural voices are ready and in use. Change them under Voice in the menu."
+                } else {
+                    "The natural voices are ready, but need espeak-ng. Add it under Voice in the menu."
+                },
             );
             Outcome::DownloadFinished
         }
@@ -472,9 +654,9 @@ fn doctor_summary(paths: &Paths) -> String {
     };
     let n = failing.len();
     format!(
-        "{n} problem{} \u{2014} run `claudible doctor` in a terminal. First: {}. Fix: {}",
+        "{n} problem{} \u{2014} run `sezit doctor` in a terminal. First: {}. Fix: {}",
         if n == 1 { "" } else { "s" },
         first.name,
-        first.fix.as_deref().unwrap_or("see `claudible doctor`")
+        first.fix.as_deref().unwrap_or("see `sezit doctor`")
     )
 }

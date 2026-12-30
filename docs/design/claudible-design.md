@@ -1,5 +1,7 @@
 # claudible — design
 
+> Written while the app was called Claudible. It's now Sezit.
+
 Status: approved by owner with changes (2026-12-14) · macOS first
 
 ## 1. Intent and why
@@ -19,6 +21,9 @@ It is a public, open-source project. Name: **claudible** (Claude + audible).
 
 > Pitch (README, crates.io, brew desc): *Claude Code can listen to you but
 > can't talk back. claudible gives it a voice.*
+
+> Written on December 14, 2026. Claude Code has since added voice calls, in beta on some plans;
+> the README says how the two compare.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -135,6 +140,9 @@ unit-tested against a corpus of real Claude Code replies.
 - The engine is a trait (`Engine::speak(chunks, opts)`), so other engines can be added.
 
 ### 5.5 Menu bar
+
+> Historical: the menu was redesigned for 0.1.0 (a click opens it, one Voice list, single-colour
+> icons). The README shows the current one.
 
 Left-click: toggle mute (icon 🔊 / 🔇). Right-click menu:
 - Mute / Unmute voice

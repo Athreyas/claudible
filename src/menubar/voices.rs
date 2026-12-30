@@ -1,12 +1,12 @@
 //! Voice lists for the menu. Cached so polling never re-runs `say` or re-reads
 //! the Kokoro voices file unless the engine or model state changes.
-use crate::config::EngineKind;
 use crate::engine::kokoro::voices::list_voices;
 use crate::models::{self, ModelFiles};
 use crate::paths::Paths;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
-pub const SYSTEM_DEFAULT: &str = "System default";
+pub const SYSTEM_DEFAULT: &str = "System Default";
 
 /// macOS sound-effect voices (singing, bells, robots). Useless for reading
 /// replies, so lists hide them unless asked for everything.
@@ -88,7 +88,29 @@ pub const KOKORO_RECOMMENDED: [&str; 9] = [
     "bm_fable",
 ];
 
-/// Friendly label: `af_heart` -> `Heart (American woman)`. Other names are
+/// Whether `name` has the shape of a Kokoro voice: `af_heart`, `jf_alpha`.
+pub fn is_kokoro_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    b.len() > 3 && b[0].is_ascii_lowercase() && matches!(b[1], b'f' | b'm') && b[2] == b'_'
+}
+
+/// Whether macOS has a system voice called `name`, in any language. True when
+/// the list can't be read, so a check never cries wolf.
+pub fn say_voice_exists(name: &str) -> bool {
+    match Command::new("/usr/bin/say").args(["-v", "?"]).output() {
+        Ok(o) if o.status.success() => listed(&String::from_utf8_lossy(&o.stdout), name),
+        _ => true,
+    }
+}
+
+fn listed(out: &str, name: &str) -> bool {
+    out.lines().any(|l| {
+        l.strip_prefix(name)
+            .is_some_and(|rest| rest.starts_with(char::is_whitespace))
+    })
+}
+
+/// Friendly label: `af_heart` -> `Heart (American Woman)`. Other names are
 /// returned unchanged.
 pub fn kokoro_label(name: &str) -> String {
     let mut chars = name.chars();
@@ -101,8 +123,8 @@ pub fn kokoro_label(name: &str) -> String {
         _ => return name.to_string(),
     };
     let who = match sex {
-        'f' => "woman",
-        'm' => "man",
+        'f' => "Woman",
+        'm' => "Man",
         _ => return name.to_string(),
     };
     let rest: String = chars.collect();
@@ -181,27 +203,69 @@ pub fn system_voices() -> Vec<String> {
     }
 }
 
-/// Remembers the voice list for the last (engine, model installed) pair.
+/// How long a list of system voices is reused. macOS can add voices at any
+/// time (System Settings), but asking means running `say`.
+const SAY_VOICES_FOR: Duration = Duration::from_secs(10 * 60);
+
+/// Remembers both voice lists between polls.
 #[derive(Default)]
 pub struct VoiceCache {
-    key: Option<(EngineKind, bool)>,
-    voices: Vec<String>,
+    say: Option<(Instant, Vec<String>)>,
+    /// Only kept while the model is installed.
+    kokoro: Option<Vec<String>>,
 }
 
 impl VoiceCache {
-    pub fn get(&mut self, paths: &Paths, engine: EngineKind, installed: bool) -> Vec<String> {
-        if self.key != Some((engine, installed)) {
-            self.voices = match engine {
-                EngineKind::Say => {
-                    let mut v = vec![SYSTEM_DEFAULT.to_string()];
-                    v.extend(say_voices(false));
-                    v
-                }
-                EngineKind::Kokoro if installed => kokoro_voices(paths, false),
-                EngineKind::Kokoro => Vec::new(),
-            };
-            self.key = Some((engine, installed));
+    /// System voices, "System Default" first.
+    pub fn say(&mut self) -> Vec<String> {
+        if let Some((at, voices)) = &self.say {
+            if at.elapsed() < SAY_VOICES_FOR {
+                return voices.clone();
+            }
         }
-        self.voices.clone()
+        let mut voices = vec![SYSTEM_DEFAULT.to_string()];
+        voices.extend(say_voices(false));
+        self.say = Some((Instant::now(), voices.clone()));
+        voices
+    }
+
+    /// Kokoro voices; empty until the model is installed.
+    pub fn kokoro(&mut self, paths: &Paths, installed: bool) -> Vec<String> {
+        if !installed {
+            self.kokoro = None;
+            return Vec::new();
+        }
+        self.kokoro
+            .get_or_insert_with(|| kokoro_voices(paths, false))
+            .clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kokoro_names_are_told_from_system_voices() {
+        for v in KOKORO_ENGLISH.iter().chain(&["jf_alpha", "zm_yunxi"]) {
+            assert!(is_kokoro_name(v), "{v}");
+        }
+        for v in [
+            "Daniel",
+            "none",
+            SYSTEM_DEFAULT,
+            "af_",
+            "Eddy (English (US))",
+            "",
+        ] {
+            assert!(!is_kokoro_name(v), "{v}");
+        }
+    }
+
+    #[test]
+    fn finds_a_voice_in_the_list_by_its_full_name() {
+        let out = "Amelie              fr_CA    # Bonjour\nEddy (English (US)) en_US    # Hi\n";
+        assert!(listed(out, "Amelie") && listed(out, "Eddy (English (US))"));
+        assert!(!listed(out, "Amel") && !listed(out, "Daniel"));
     }
 }

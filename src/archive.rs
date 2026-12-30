@@ -4,7 +4,7 @@ use crate::config::Config;
 use crate::log::log;
 use crate::paths::Paths;
 use crate::transcript::{self, Role, Turn};
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use serde::{Deserialize, Serialize};
 use std::fs::{DirBuilder, OpenOptions};
 use std::io::Write;
@@ -64,8 +64,8 @@ fn project_name(cwd: Option<&str>) -> String {
     sanitize(base, "unknown-project")
 }
 
-fn fail(what: &str, why: impl std::fmt::Display, fix: &str) -> ClaudibleError {
-    ClaudibleError::new(what.to_string(), why.to_string(), fix.to_string())
+fn fail(what: &str, why: impl std::fmt::Display, fix: &str) -> SezitError {
+    SezitError::new(what.to_string(), why.to_string(), fix.to_string())
 }
 
 fn now_utc() -> String {
@@ -183,7 +183,7 @@ fn append_to(
 ) -> Result<()> {
     check_inside(&cfg.archive_dir, file)?;
     let dir = file.parent().unwrap_or(&cfg.archive_dir);
-    let fix = "Check that archive_dir is a writable directory (claudible config)";
+    let fix = "Check that archive_dir is a writable directory (sezit config)";
     mkdir_private(dir).map_err(|e| {
         fail(
             "Can't create the archive directory",

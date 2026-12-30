@@ -1,13 +1,13 @@
 mod common;
-use claudible::config::{Config, EngineKind, ReadMode, Speed};
-use claudible::menubar::actions::{
-    apply, download_status, run, Action, ActionCtx, DownloadStatus, Outcome,
+use common::{FakeInstaller, FakeNotifier, FakeSpawner};
+use sezit::config::{Config, EngineKind, ReadMode, Speed};
+use sezit::menubar::actions::{
+    apply, download_status, health, run, Action, ActionCtx, DownloadStatus, Health, Outcome,
 };
-use claudible::menubar::lock::{acquire, is_held};
-use claudible::mute::is_muted;
-use claudible::notify::display_script;
-use claudible::paths::Paths;
-use common::{FakeCtl, FakeInstaller, FakeNotifier, FakeSpawner};
+use sezit::menubar::lock::{acquire, is_held};
+use sezit::mute::is_muted;
+use sezit::notify::display_script;
+use sezit::paths::Paths;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -18,7 +18,6 @@ static DOWNLOAD_TESTS: Mutex<()> = Mutex::new(());
 struct Rig {
     _d: tempfile::TempDir,
     p: Paths,
-    ctl: FakeCtl,
     sp: FakeSpawner,
     inst: FakeInstaller,
     no: FakeNotifier,
@@ -34,7 +33,6 @@ impl Rig {
         Rig {
             _d: d,
             p,
-            ctl: FakeCtl::default(),
             sp: FakeSpawner::default(),
             inst,
             no: FakeNotifier::default(),
@@ -42,25 +40,24 @@ impl Rig {
     }
     fn ctx(&self) -> ActionCtx<'_> {
         ActionCtx {
-            bin: PathBuf::from("/opt/homebrew/bin/claudible"),
-            ctl: &self.ctl,
+            bin: PathBuf::from("/opt/homebrew/bin/sezit"),
             spawner: &self.sp,
             installer: &self.inst,
             notifier: &self.no,
         }
     }
-    fn apply(&self, a: Action) -> claudible::Result<Outcome> {
+    fn apply(&self, a: Action) -> sezit::Result<Outcome> {
         apply(a, &self.p, &self.ctx())
     }
 }
 
 fn install_fake_model(p: &Paths) {
     std::fs::create_dir_all(&p.models_dir).unwrap();
-    for f in &claudible::models::PINNED {
+    for f in &sezit::models::PINNED {
         let file = std::fs::File::create(p.models_dir.join(f.name)).unwrap();
         file.set_len(f.bytes).unwrap();
     }
-    assert!(claudible::models::is_installed(p));
+    assert!(sezit::models::is_installed(p));
 }
 
 #[test]
@@ -78,7 +75,7 @@ fn apply_repeat_last_spawns_repeat_child() {
     r.apply(Action::RepeatLast).unwrap();
     r.apply(Action::TestVoice).unwrap();
     let calls = r.sp.calls.borrow();
-    assert_eq!(calls[0].0, PathBuf::from("/opt/homebrew/bin/claudible"));
+    assert_eq!(calls[0].0, PathBuf::from("/opt/homebrew/bin/sezit"));
     assert_eq!(calls[0].1, vec!["repeat"]);
     assert_eq!(calls[1].1, vec!["say-test"]);
 }
@@ -97,34 +94,90 @@ fn apply_set_speed_persists_config() {
     assert_eq!(c.read_mode, ReadMode::Summary);
     assert!(!c.code_notice);
     assert_eq!(c.speed, Speed::Faster);
-    r.apply(Action::SetVoice("Daniel".into())).unwrap();
+    r.apply(Action::SetVoice(EngineKind::Say, "Daniel".into()))
+        .unwrap();
     assert_eq!(Config::load(&r.p).unwrap().voice.as_deref(), Some("Daniel"));
-    r.apply(Action::SetVoice("System default".into())).unwrap();
+    r.apply(Action::SetVoice(EngineKind::Say, "System Default".into()))
+        .unwrap();
     assert_eq!(Config::load(&r.p).unwrap().voice, None);
 }
 
 #[test]
-fn apply_set_engine_kokoro_without_model_selects_it_and_downloads() {
-    let _g = DOWNLOAD_TESTS.lock().unwrap_or_else(|p| p.into_inner());
+fn the_window_plays_a_voice_without_choosing_it() {
     let r = Rig::new();
-    // Never greyed out or refused: Kokoro is selected and the download starts.
+    r.apply(Action::PlayVoice("Daniel".into())).unwrap();
     assert_eq!(
-        r.apply(Action::SetEngine(EngineKind::Kokoro)).unwrap(),
-        Outcome::DownloadFinished
+        r.sp.calls.borrow()[0].1,
+        vec!["say-test", "--voice", "Daniel"]
     );
-    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Kokoro);
-    assert_eq!(r.inst.calls.get(), 1);
-    r.apply(Action::SetEngine(EngineKind::Say)).unwrap();
-    install_fake_model(&r.p);
-    r.apply(Action::SetEngine(EngineKind::Kokoro)).unwrap();
-    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Kokoro);
-    // With Kokoro active, SetVoice changes the Kokoro voice, not the say voice.
-    r.apply(Action::SetVoice("am_adam".into())).unwrap();
+    assert_eq!(Config::load(&r.p).unwrap().voice, None);
+}
+
+#[test]
+fn the_window_sets_what_the_command_line_sets() {
+    let r = Rig::new();
+    for (key, value) in [
+        ("summary_sentences", "7"),
+        ("check_updates", "false"),
+        ("archive_dir", "/tmp/notes"),
+        ("shortcut_mute", "shift+cmd+k"),
+        ("shortcut_repeat", "off"),
+    ] {
+        r.apply(Action::Set(key, value.into())).unwrap();
+        assert_eq!(Config::load(&r.p).unwrap().get(key).as_deref(), Some(value));
+    }
+    // Refused, and nothing changes.
+    assert!(r
+        .apply(Action::Set("shortcut_stop", "shift+cmd+k".into()))
+        .is_err());
+    r.apply(Action::ResetShortcuts).unwrap();
     let c = Config::load(&r.p).unwrap();
+    let d = Config::default();
+    assert_eq!(c.shortcut_stop, d.shortcut_stop);
+    assert_eq!(c.shortcut_repeat, d.shortcut_repeat);
+    assert_eq!(c.shortcut_mute, d.shortcut_mute);
+    assert_eq!(c.summary_sentences, 7);
+}
+
+#[test]
+fn connecting_adds_the_hooks_and_the_health_check_sees_them() {
+    use sezit::doctor::connected;
+    let r = Rig::new();
+    assert!(!connected(&r.p.claude_settings));
+    r.apply(Action::CheckHealth).unwrap();
+    assert!(matches!(health(), Health::Bad(first, ..) if first.contains("hook")));
+    r.apply(Action::Connect).unwrap();
+    assert!(connected(&r.p.claude_settings));
+    assert_eq!(health(), Health::Unknown);
+}
+
+#[test]
+fn choosing_a_voice_switches_to_its_engine() {
+    let r = Rig::new();
+    r.apply(Action::SetVoice(EngineKind::Kokoro, "am_adam".into()))
+        .unwrap();
+    let c = Config::load(&r.p).unwrap();
+    assert_eq!(c.engine, EngineKind::Kokoro);
     assert_eq!(c.kokoro_voice, "am_adam");
-    assert_eq!(c.voice, None);
-    r.apply(Action::SetEngine(EngineKind::Say)).unwrap();
-    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Say);
+    assert_eq!(c.voice, None, "the system voice is left alone");
+    r.apply(Action::SetVoice(EngineKind::Say, "Daniel".into()))
+        .unwrap();
+    let c = Config::load(&r.p).unwrap();
+    assert_eq!(c.engine, EngineKind::Say);
+    assert_eq!(c.voice.as_deref(), Some("Daniel"));
+    assert_eq!(c.kokoro_voice, "am_adam", "remembered for next time");
+}
+
+#[test]
+fn download_switches_to_kokoro_only_once_the_voices_are_there() {
+    let _g = DOWNLOAD_TESTS.lock().unwrap_or_else(|p| p.into_inner());
+    let f = Rig::with(FakeInstaller::failing());
+    f.apply(Action::DownloadKokoro).unwrap();
+    assert_eq!(Config::load(&f.p).unwrap().engine, EngineKind::Say);
+    let r = Rig::new();
+    install_fake_model(&r.p);
+    r.apply(Action::DownloadKokoro).unwrap();
+    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Kokoro);
 }
 
 #[test]
@@ -156,31 +209,23 @@ fn apply_toggle_archive_creates_private_dir_and_warns() {
     assert!(dir.exists());
 }
 
+/// launchd's job is this very app: stopping it would quit the app before the
+/// setting is saved, so the menu only writes or removes the file.
 #[test]
-fn apply_toggle_login_item_uses_ctl() {
+fn apply_toggle_login_item_only_touches_the_file() {
     let r = Rig::new();
+    let plist = r.p.launch_agents.join("com.sezit.menubar.plist");
     assert_eq!(
         r.apply(Action::ToggleLoginItem).unwrap(),
         Outcome::LoginItem(true)
     );
-    assert!(claudible::login_item::is_enabled(&r.p.launch_agents));
-    assert!(r
-        .ctl
-        .calls
-        .borrow()
-        .iter()
-        .any(|c| c.starts_with("bootstrap ")));
+    let text = std::fs::read_to_string(&plist).unwrap();
+    assert!(text.contains("<string>/opt/homebrew/bin/sezit</string>"));
     assert_eq!(
         r.apply(Action::ToggleLoginItem).unwrap(),
         Outcome::LoginItem(false)
     );
-    assert!(!claudible::login_item::is_enabled(&r.p.launch_agents));
-    assert!(r
-        .ctl
-        .calls
-        .borrow()
-        .iter()
-        .any(|c| c == "bootout com.claudible.menubar"));
+    assert!(!plist.exists());
 }
 
 #[test]
@@ -235,12 +280,10 @@ fn errors_surface_as_notification_text_log_and_menu_status() {
 }
 
 #[test]
-fn apply_about_and_doctor_notify() {
+fn apply_doctor_notifies() {
     let r = Rig::new();
-    r.apply(Action::About).unwrap();
-    assert!(r.no.bodies()[0].contains(&format!("claudible {}", env!("CARGO_PKG_VERSION"))));
     r.apply(Action::RunDoctor).unwrap();
-    assert!(r.no.bodies().len() == 2);
+    assert_eq!(r.no.bodies().len(), 1);
     assert_eq!(r.apply(Action::Quit).unwrap(), Outcome::Quit);
 }
 
@@ -311,9 +354,9 @@ fn config_save_is_atomic_and_preserves_content() {
 #[test]
 fn repeat_with_missing_last_reply_exits_zero_silently() {
     let d = tempfile::tempdir().unwrap();
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_claudible"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sezit"))
         .arg("repeat")
-        .env("CLAUDIBLE_HOME", d.path())
+        .env("SEZIT_HOME", d.path())
         .env_remove("CLAUDE_HOME")
         .output()
         .unwrap();
@@ -322,9 +365,9 @@ fn repeat_with_missing_last_reply_exits_zero_silently() {
     let p = Paths::under(d.path());
     std::fs::create_dir_all(&p.state_dir).unwrap();
     std::fs::write(&p.last_reply, "  \n").unwrap();
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_claudible"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sezit"))
         .arg("repeat")
-        .env("CLAUDIBLE_HOME", d.path())
+        .env("SEZIT_HOME", d.path())
         .output()
         .unwrap();
     assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty());
@@ -332,7 +375,7 @@ fn repeat_with_missing_last_reply_exits_zero_silently() {
 
 #[test]
 fn concurrent_config_updates_do_not_lose_changes() {
-    use claudible::config::ReadMode;
+    use sezit::config::ReadMode;
     for _ in 0..20 {
         let r = Rig::new();
         let p = &r.p;
@@ -340,18 +383,16 @@ fn concurrent_config_updates_do_not_lose_changes() {
             let acts: Vec<Action> = vec![
                 Action::SetSpeed(Speed::Faster),
                 Action::SetReadMode(ReadMode::Summary),
-                Action::SetVoice("Daniel".into()),
-                Action::SetEngine(EngineKind::Say),
+                Action::SetVoice(EngineKind::Say, "Daniel".into()),
+                Action::ToggleArchive,
             ];
             for a in acts {
                 sc.spawn(move || {
-                    let ctl = FakeCtl::default();
                     let sp = FakeSpawner::default();
                     let inst = FakeInstaller::ok();
                     let no = FakeNotifier::default();
                     let ctx = ActionCtx {
-                        bin: PathBuf::from("/x/claudible"),
-                        ctl: &ctl,
+                        bin: PathBuf::from("/x/sezit"),
                         spawner: &sp,
                         installer: &inst,
                         notifier: &no,
@@ -364,13 +405,11 @@ fn concurrent_config_updates_do_not_lose_changes() {
             // Boolean toggles: 2 threads x 2 toggles each = even count.
             for a in [Action::ToggleCodeNotice, Action::ToggleCodeNotice] {
                 sc.spawn(move || {
-                    let ctl = FakeCtl::default();
                     let sp = FakeSpawner::default();
                     let inst = FakeInstaller::ok();
                     let no = FakeNotifier::default();
                     let ctx = ActionCtx {
-                        bin: PathBuf::from("/x/claudible"),
-                        ctl: &ctl,
+                        bin: PathBuf::from("/x/sezit"),
                         spawner: &sp,
                         installer: &inst,
                         notifier: &no,
@@ -395,8 +434,8 @@ fn concurrent_config_updates_do_not_lose_changes() {
 }
 
 struct PanickingInstaller;
-impl claudible::models::ModelInstaller for PanickingInstaller {
-    fn install(&self, _p: &Paths, _progress: &mut dyn FnMut(u64, u64)) -> claudible::Result<()> {
+impl sezit::models::ModelInstaller for PanickingInstaller {
+    fn install(&self, _p: &Paths, _progress: &mut dyn FnMut(u64, u64)) -> sezit::Result<()> {
         panic!("installer exploded");
     }
 }
@@ -406,11 +445,9 @@ fn download_flag_is_cleared_after_panic() {
     let _g = DOWNLOAD_TESTS.lock().unwrap_or_else(|p| p.into_inner());
     let r = Rig::new();
     let no = FakeNotifier::default();
-    let ctl = FakeCtl::default();
     let sp = FakeSpawner::default();
     let ctx = ActionCtx {
-        bin: PathBuf::from("/x/claudible"),
-        ctl: &ctl,
+        bin: PathBuf::from("/x/sezit"),
         spawner: &sp,
         installer: &PanickingInstaller,
         notifier: &no,
@@ -428,7 +465,7 @@ fn download_flag_is_cleared_after_panic() {
 
 #[test]
 fn install_espeak_failure_is_reported_and_shown_in_menu() {
-    use claudible::menubar::actions::{espeak_job, JobStatus};
+    use sezit::menubar::actions::{espeak_job, JobStatus};
     let r = Rig::new(); // the fake installer has no Homebrew
     assert!(run(Action::InstallEspeak, &r.p, &r.ctx()).is_none());
     assert!(matches!(espeak_job(), JobStatus::Failed(_)));
@@ -436,10 +473,8 @@ fn install_espeak_failure_is_reported_and_shown_in_menu() {
 }
 
 #[test]
-fn upgrade_runs_claudible_upgrade_and_announces_versions_once() {
-    use claudible::menubar::actions::{
-        set_update_available, update_available, upgrade_job, JobStatus,
-    };
+fn upgrade_runs_sezit_upgrade_and_announces_versions_once() {
+    use sezit::menubar::actions::{set_update_available, update_available, upgrade_job, JobStatus};
     let r = Rig::new();
     assert_eq!(r.apply(Action::Upgrade).unwrap(), Outcome::Spawned);
     assert_eq!(r.sp.calls.borrow()[0].1, vec!["upgrade"]);

@@ -3,7 +3,7 @@
 //!
 //! A shortcut is written as modifiers and one key joined by `+`, for example
 //! `ctrl+alt+s` or `cmd+shift+f5`. `off` disables it.
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use std::str::FromStr;
 
 pub const DEFAULT_STOP: &str = "ctrl+alt+s";
@@ -19,8 +19,8 @@ const MODS: [(&str, &[&str], &str); 4] = [
     ("cmd", &["cmd", "command", "super", "meta"], "\u{2318}"),
 ];
 
-fn bad(value: &str, why: impl Into<String>) -> ClaudibleError {
-    ClaudibleError::new(
+fn bad(value: &str, why: impl Into<String>) -> SezitError {
+    SezitError::new(
         format!("'{value}' is not a usable shortcut"),
         why,
         "Write modifiers and one key joined by +, for example ctrl+alt+s or cmd+shift+f5, or off to disable it",
@@ -34,6 +34,62 @@ fn valid_key(k: &str) -> bool {
         .and_then(|n| n.parse::<u8>().ok())
         .is_some_and(|n| (1..=12).contains(&n));
     single || function
+}
+
+/// The key names `parse` takes, by the code macOS gives the key. By place and
+/// not by letter, because that is how a global shortcut is registered.
+pub fn key_name(code: u16) -> Option<&'static str> {
+    Some(match code {
+        0 => "a",
+        11 => "b",
+        8 => "c",
+        2 => "d",
+        14 => "e",
+        3 => "f",
+        5 => "g",
+        4 => "h",
+        34 => "i",
+        38 => "j",
+        40 => "k",
+        37 => "l",
+        46 => "m",
+        45 => "n",
+        31 => "o",
+        35 => "p",
+        12 => "q",
+        15 => "r",
+        1 => "s",
+        17 => "t",
+        32 => "u",
+        9 => "v",
+        13 => "w",
+        7 => "x",
+        16 => "y",
+        6 => "z",
+        29 => "0",
+        18 => "1",
+        19 => "2",
+        20 => "3",
+        21 => "4",
+        23 => "5",
+        22 => "6",
+        26 => "7",
+        28 => "8",
+        25 => "9",
+        122 => "f1",
+        120 => "f2",
+        99 => "f3",
+        118 => "f4",
+        96 => "f5",
+        97 => "f6",
+        98 => "f7",
+        100 => "f8",
+        101 => "f9",
+        109 => "f10",
+        103 => "f11",
+        111 => "f12",
+        _ => return None,
+    })
 }
 
 /// Normalise a shortcut. `Ok(None)` means disabled (`off`, `none` or empty).
@@ -147,6 +203,16 @@ mod tests {
         ] {
             let e = parse(v).unwrap_err();
             assert!(e.fix.contains("ctrl+alt+s"), "{v}: {}", e.fix);
+        }
+    }
+
+    #[test]
+    fn every_key_code_names_a_usable_key_once() {
+        let names: Vec<_> = (0..=255).filter_map(key_name).collect();
+        assert_eq!(names.len(), 26 + 10 + 12);
+        for n in &names {
+            assert!(parse(&format!("ctrl+{n}")).is_ok(), "{n}");
+            assert_eq!(names.iter().filter(|m| *m == n).count(), 1, "{n}");
         }
     }
 

@@ -1,14 +1,15 @@
 use clap::{Parser, Subcommand};
-use claudible::config::{Config, EngineKind};
-use claudible::engine::select_engine;
-use claudible::menubar::voices::{self, SYSTEM_DEFAULT};
-use claudible::mute::{is_muted, set_muted};
-use claudible::paths::Paths;
-use claudible::speech::{run_hook, stop};
+use sezit::config::{Config, EngineKind};
+use sezit::engine::select_engine;
+use sezit::menubar::voices::{self, SYSTEM_DEFAULT};
+use sezit::menubar::Start;
+use sezit::mute::{is_muted, set_muted};
+use sezit::paths::Paths;
+use sezit::speech::{run_hook, stop};
 
 /// Makes Claude Code speak its replies.
 #[derive(Parser)]
-#[command(name = "claudible", version, about)]
+#[command(name = "sezit", version, about)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Cmd>,
@@ -28,7 +29,7 @@ enum Cmd {
     Toggle,
     /// Speak a short sample with the current config (in the background).
     SayTest {
-        /// Try this voice without changing the config (see `claudible voices`).
+        /// Try this voice without changing the config (see `sezit voices`).
         #[arg(long)]
         voice: Option<String>,
     },
@@ -60,7 +61,7 @@ enum Cmd {
     },
     /// Check that everything is installed and working.
     Doctor,
-    /// Remove hooks, login item and claudible's own files.
+    /// Remove hooks, login item and sezit's own files.
     Uninstall {
         /// Also delete downloaded voice models.
         #[arg(long)]
@@ -118,7 +119,7 @@ const CONFIG_KEYS: [&str; 13] = [
     "check_updates",
 ];
 
-fn config_cmd(paths: &Paths, action: Option<ConfigCmd>) -> claudible::Result<()> {
+fn config_cmd(paths: &Paths, action: Option<ConfigCmd>) -> sezit::Result<()> {
     let mut cfg = Config::load(paths)?;
     match action {
         None => {
@@ -129,7 +130,7 @@ fn config_cmd(paths: &Paths, action: Option<ConfigCmd>) -> claudible::Result<()>
         Some(ConfigCmd::Get { key }) => match cfg.get(&key) {
             Some(v) => println!("{v}"),
             None => {
-                return Err(claudible::ClaudibleError::new(
+                return Err(sezit::SezitError::new(
                     format!("Unknown config key '{key}'"),
                     "there is no such setting",
                     format!("Use one of: {}", CONFIG_KEYS.join(", ")),
@@ -138,84 +139,148 @@ fn config_cmd(paths: &Paths, action: Option<ConfigCmd>) -> claudible::Result<()>
         },
         Some(ConfigCmd::Set { key, value }) => {
             cfg.set(&key, &value, &paths.home)?;
+            if let ("voice", Some(v)) = (key.as_str(), &cfg.voice) {
+                if !voices::say_voice_exists(v) {
+                    return Err(sezit::SezitError::new(
+                        format!("There is no system voice called \"{v}\" on this Mac"),
+                        "macOS does not list it",
+                        "Run `sezit voices --engine say --all` to see the names",
+                    ));
+                }
+            }
             cfg.save(paths)?;
+            if key == "engine" || key == "kokoro_voice" {
+                hint(&cfg, paths);
+            }
         }
     }
     Ok(())
 }
 
-fn current_bin() -> claudible::Result<std::path::PathBuf> {
+fn current_bin() -> sezit::Result<std::path::PathBuf> {
     let fail = |e: std::io::Error| {
-        claudible::ClaudibleError::new(
-            "Can't find the claudible program's own path",
+        sezit::SezitError::new(
+            "Can't find the sezit program's own path",
             e.to_string(),
-            "Run claudible by its full path",
+            "Run sezit by its full path",
         )
     };
     let exe = std::env::current_exe()
         .map_err(fail)?
         .canonicalize()
         .map_err(fail)?;
-    Ok(claudible::setup::stable_bin_path(&exe))
+    Ok(sezit::setup::stable_bin_path(&exe))
 }
 
-fn upgrade_cmd(paths: &Paths, check: bool) -> claudible::Result<()> {
-    use claudible::upgrade::{self, InstallKind};
+/// How the Mac app gets `newer`.
+fn app_upgrade(newer: &semver::Version) -> String {
+    use sezit::upgrade::{self, InstallKind, Renewal};
+    match InstallKind::App.renewal(upgrade::has_download(newer)) {
+        Renewal::ByHand(how) => how.to_string(),
+        _ => format!("Download it from {}", upgrade::DOWNLOADS),
+    }
+}
+
+fn upgrade_cmd(paths: &Paths, check: bool) -> sezit::Result<()> {
+    use sezit::upgrade::{self, InstallKind, Restart};
     let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("own version is semver");
-    println!("Installed: claudible {current}");
+    println!("Installed: sezit {current}");
     let (max, stable) = upgrade::fetch_versions()?;
     let Some(newer) = upgrade::newer_version(&current, max.as_deref(), stable.as_deref()) else {
         println!("You have the latest version.");
         return Ok(());
     };
-    println!("Available: claudible {newer}");
+    println!("Available: sezit {newer}");
     let bin = current_bin()?;
     let cargo_home = upgrade::cargo_home();
     let kind = upgrade::install_kind(&bin, &cargo_home);
     let cmd = format!("cargo {}", upgrade::cargo_args(&newer).join(" "));
     if check {
         match kind {
-            InstallKind::Homebrew => println!("Upgrade with: brew upgrade claudible"),
-            _ => println!("Upgrade with: claudible upgrade"),
+            InstallKind::Homebrew => println!("Upgrade with: brew upgrade sezit"),
+            InstallKind::App => println!("{}", app_upgrade(&newer)),
+            _ => println!("Upgrade with: sezit upgrade"),
         }
         return Ok(());
     }
     match kind {
         InstallKind::Homebrew => {
-            println!("This copy came from Homebrew. Upgrade with: brew upgrade claudible");
-            return Ok(());
+            return Err(sezit::SezitError::new(
+                "This copy can't upgrade itself",
+                "it came from Homebrew",
+                "Run: brew upgrade sezit",
+            ))
+        }
+        InstallKind::App => {
+            return Err(sezit::SezitError::new(
+                "The app can't upgrade itself yet",
+                format!("{} is part of a Mac app", bin.display()),
+                app_upgrade(&newer),
+            ))
         }
         InstallKind::Other => {
-            println!(
-                "This copy ({}) was not installed with cargo or Homebrew, so it is left alone.",
-                bin.display()
-            );
-            println!("Install the new version with: {cmd}");
-            return Ok(());
+            return Err(sezit::SezitError::new(
+                "This copy can't upgrade itself",
+                format!("{} was not installed with cargo or Homebrew", bin.display()),
+                format!("Install the new version with: {cmd}"),
+            ))
         }
         InstallKind::Cargo(home) => {
-            println!("Running: {cmd}   (this compiles claudible and takes a few minutes)");
+            println!("Running: {cmd}   (this compiles sezit and takes a few minutes)");
             upgrade::cargo_install(&home, &newer)?;
         }
     }
-    if upgrade::restart_menubar(paths, &bin) {
-        println!("Restarted the menu-bar app on the new version.");
+    match upgrade::restart_menubar(paths, &bin) {
+        Restart::NotRunning => {}
+        Restart::Restarted => println!("Restarted the menu-bar app on the new version."),
+        Restart::Failed => println!(
+            "The menu-bar app is still the old one. Quit it from its menu, then run: sezit menubar"
+        ),
     }
-    println!("Upgraded to claudible {newer}. Hooks and settings are unchanged; run `claudible doctor` to check.");
+    println!(
+        "Upgraded to sezit {newer}. Hooks and settings are unchanged; run `sezit doctor` to check."
+    );
+    if let Ok(cfg) = Config::load(paths) {
+        hint(&cfg, paths);
+    }
     Ok(())
 }
 
 fn doctor_cmd(paths: &Paths) {
-    let checks = claudible::doctor::doctor(paths);
-    let mut failed = false;
-    for c in &checks {
-        println!("{} {}", if c.ok { "\u{2713}" } else { "\u{2717}" }, c.name);
-        if let Some(fix) = &c.fix {
-            println!("    Fix: {fix}");
-            failed = true;
+    use sezit::doctor::{doctor, Check};
+    use std::io::IsTerminal;
+    fn show(checks: &[Check]) -> bool {
+        for c in checks {
+            println!("{} {}", if c.ok { "\u{2713}" } else { "\u{2717}" }, c.name);
+            if let Some(fix) = &c.fix {
+                println!("    Fix: {fix}");
+            }
+        }
+        checks.iter().all(|c| c.fix.is_none())
+    }
+    let mut checks = doctor(paths);
+    let mut good = show(&checks);
+    let mut repairs: Vec<_> = checks.iter().filter_map(|c| c.repair).collect();
+    repairs.dedup();
+    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        let mut done = false;
+        for r in repairs {
+            use sezit::prompt::Prompter;
+            if !sezit::prompt::TtyPrompter.confirm(r.question(), true) {
+                continue;
+            }
+            match current_bin().and_then(|bin| r.run(paths, &bin, &sezit::models::RealInstaller)) {
+                Ok(()) => done = true,
+                Err(e) => eprintln!("{e}"),
+            }
+        }
+        if done {
+            println!("\nChecking again:");
+            checks = doctor(paths);
+            good = show(&checks);
         }
     }
-    if failed {
+    if !good {
         std::process::exit(1);
     }
 }
@@ -230,7 +295,7 @@ fn detach(paths: &Paths) -> bool {
         return false; // parent (or fork failure): exit 0 immediately
     }
     if unsafe { libc::setsid() } < 0 {
-        claudible::log::log(paths, "setsid failed in detached speaker");
+        sezit::log::log(paths, "setsid failed in detached speaker");
     }
     // Release Claude Code's pipes so the hook runner sees EOF immediately.
     unsafe {
@@ -250,7 +315,7 @@ fn detach(paths: &Paths) -> bool {
 /// Config for a run that must not fail: on a bad file, log and use defaults.
 fn config_or_defaults(paths: &Paths) -> Config {
     Config::load(paths).unwrap_or_else(|e| {
-        claudible::log::log(paths, &format!("config error, using defaults: {e}"));
+        sezit::log::log(paths, &format!("config error, using defaults: {e}"));
         Config::defaults_for(paths)
     })
 }
@@ -258,7 +323,7 @@ fn config_or_defaults(paths: &Paths) -> Config {
 /// Detach, then run `work` with the configured engine in the child. Returns
 /// immediately in the parent. Every spoken path goes through here, so the
 /// speaker always has its own session and a pid record that `stop` can find.
-fn run_detached(paths: &Paths, cfg: &Config, work: impl FnOnce(&dyn claudible::engine::Engine)) {
+fn run_detached(paths: &Paths, cfg: &Config, work: impl FnOnce(&dyn sezit::engine::Engine)) {
     if !detach(paths) {
         return;
     }
@@ -269,33 +334,44 @@ fn run_detached(paths: &Paths, cfg: &Config, work: impl FnOnce(&dyn claudible::e
 /// Speak `text` in a detached child, interrupting any current reading first.
 fn speak_detached(paths: &Paths, cfg: &Config, text: &str, what: &str) {
     run_detached(paths, cfg, |engine| {
-        if let Err(e) = claudible::speech::speak_text(paths, engine, text) {
-            claudible::log::log(paths, &format!("{what} failed: {e}"));
+        if let Err(e) = sezit::speech::speak_text(paths, engine, text) {
+            sezit::log::log(paths, &format!("{what} failed: {e}"));
         }
     });
 }
 
 /// Speak the saved last reply in a detached child. Silent when there is none.
 fn repeat(paths: &Paths) {
-    let Some(text) = claudible::speech::last_reply(paths) else {
+    let Some(text) = sezit::speech::last_reply(paths) else {
         return;
     };
     speak_detached(paths, &config_or_defaults(paths), &text, "repeat");
 }
 
+/// Say what the chosen voice still needs, so that a plain voice is no surprise.
+fn hint(cfg: &Config, paths: &Paths) {
+    if let Some(needs) = sezit::deps::natural_voice_needs(cfg, paths) {
+        eprintln!("{needs}");
+    }
+}
+
 fn say_test(paths: &Paths, voice: Option<String>) {
     let mut cfg = config_or_defaults(paths);
     if let Some(v) = voice {
-        // A Kokoro voice name (af_heart) tries Kokoro even if `say` is active.
-        if voices::kokoro_label(&v) != v || voices::KOKORO_ENGLISH.contains(&v.as_str()) {
-            cfg.engine = EngineKind::Kokoro;
-        }
+        // The name says which engine it belongs to, whichever is active.
+        cfg.engine = if voices::is_kokoro_name(&v) {
+            EngineKind::Kokoro
+        } else {
+            EngineKind::Say
+        };
         match cfg.engine {
             EngineKind::Say => cfg.voice = (v != "none" && v != SYSTEM_DEFAULT).then_some(v),
             EngineKind::Kokoro => cfg.kokoro_voice = v,
         }
     }
-    speak_detached(paths, &cfg, "This is claudible speaking.", "say-test");
+    hint(&cfg, paths);
+    // Spelled the way the name is said: voices make other things of "Sezit".
+    speak_detached(paths, &cfg, "This is says it, speaking.", "say-test");
 }
 
 fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
@@ -320,12 +396,17 @@ fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
             if !all {
                 println!("\nSound-effect voices are hidden; add --all to see them.");
             }
-            println!("For a more natural voice, use Kokoro: `claudible voices --engine kokoro`.");
+            println!("For a more natural voice, use Kokoro: `sezit voices --engine kokoro`.");
             println!("Better system voices (Premium/Enhanced): System Settings > Accessibility > Spoken Content > System voice > Manage Voices.");
             "voice"
         }
+        EngineKind::Kokoro if !sezit::deps::espeak_installed() => {
+            println!("The natural voices need espeak-ng, which is missing or doesn't work.");
+            println!("Add it, and the voices if they aren't here yet, with: sezit kokoro install");
+            return;
+        }
         EngineKind::Kokoro => {
-            let installed = claudible::models::is_installed(paths);
+            let installed = sezit::models::is_installed(paths);
             let list = if installed {
                 voices::kokoro_voices(paths, all)
             } else {
@@ -343,7 +424,7 @@ fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
                 println!(
                     "The Kokoro voice isn't downloaded yet, so the system voice is used meanwhile."
                 );
-                println!("Download it (about 350 MB, needs `brew install espeak-ng`): claudible kokoro install\n");
+                println!("Download it (about 350 MB): sezit kokoro install\n");
             }
             println!("Kokoro voices, most natural first (* = current):");
             rec.iter().for_each(row);
@@ -359,13 +440,13 @@ fn voices_cmd(paths: &Paths, engine: Option<String>, all: bool) {
     };
     if engine != cfg.engine {
         println!(
-            "\nNote: the active engine is {}. Switch with `claudible config set engine {}`.",
+            "\nNote: the active engine is {}. Switch with `sezit config set engine {}`.",
             cfg.engine.as_str(),
             engine.as_str()
         );
     }
-    println!("\nHear one:   claudible say-test --voice \"<name>\"");
-    println!("Choose one: claudible config set {key} \"<name>\"");
+    println!("\nHear one:   sezit say-test --voice \"<name>\"");
+    println!("Choose one: sezit config set {key} \"<name>\"");
 }
 
 fn speak() {
@@ -379,8 +460,8 @@ fn speak() {
     });
 }
 
-fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> claudible::Result<()> {
-    use claudible::models;
+fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> sezit::Result<()> {
+    use sezit::models;
     match action {
         KokoroCmd::Status => {
             let installed = models::is_installed(paths);
@@ -401,21 +482,23 @@ fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> claudible::Result<()> {
             }
             println!("Models folder: {}", paths.models_dir.display());
             if !installed {
-                println!("Install with: claudible kokoro install");
+                println!("Install with: sezit kokoro install");
             }
             Ok(())
         }
         KokoroCmd::Install { from } => {
-            if !claudible::deps::espeak_installed() {
-                claudible::setup::offer_espeak(
-                    &claudible::prompt::TtyPrompter,
-                    &claudible::models::RealInstaller,
+            if !sezit::deps::espeak_installed() {
+                sezit::setup::offer_espeak(
+                    &sezit::prompt::TtyPrompter,
+                    paths,
+                    &sezit::models::RealInstaller,
                 );
             }
             let files = if let Some(dir) = from {
                 println!("Checking the files in {} ...", dir.display());
                 models::import_from(paths, &dir, &models::PINNED)?
             } else {
+                models::remove_damaged(paths, &models::PINNED)?;
                 let mut next = 5;
                 models::ensure(paths, models::DEFAULT_BASE_URL, &mut |done, total| {
                     let pct = (done * 100).checked_div(total).unwrap_or(100);
@@ -432,7 +515,7 @@ fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> claudible::Result<()> {
                 Err(e) => {
                     // The download succeeded; a broken config must not fail it.
                     eprintln!(
-                        "Note: the config file could not be read ({}). Fix it, then run `claudible doctor`.",
+                        "Note: the config file could not be read ({}). Fix it, then run `sezit doctor`.",
                         e.why
                     );
                     Config::defaults_for(paths).engine
@@ -446,23 +529,49 @@ fn kokoro_cmd(paths: &Paths, action: KokoroCmd) -> claudible::Result<()> {
     }
 }
 
-fn report(r: claudible::Result<()>) {
+fn report(r: sezit::Result<()>) {
     if let Err(e) = r {
         eprintln!("Error: {}\n  Why: {}\n  Fix: {}", e.what, e.why, e.fix);
         std::process::exit(1);
     }
 }
 
+/// `sezit` on its own: the help, and where to start if it isn't set up.
+fn welcome(paths: &Paths) {
+    use clap::CommandFactory;
+    let _ = Cli::command().print_help();
+    if !paths.config_file.exists() {
+        println!("\nNew here? Run `sezit setup` to connect Sezit to Claude Code.");
+    }
+}
+
+/// The Mac app was opened, by a double-click or from Spotlight.
+fn open_app(paths: &Paths, app: &std::path::Path) -> sezit::Result<()> {
+    if sezit::bundle::is_temporary(app) {
+        sezit::menubar::ask_to_move();
+        return Ok(());
+    }
+    // One from cargo may be running; this copy was asked for.
+    sezit::upgrade::stop_menubar(paths);
+    sezit::menubar::run(paths, &current_bin()?, Start::Opened)
+}
+
 fn main() {
-    claudible::prompt::apply_color_preference();
+    sezit::prompt::apply_color_preference();
     let cli = Cli::parse();
+    if matches!(cli.command, None | Some(Cmd::Menubar { .. })) {
+        sezit::bundle::adopt_claude_dir();
+    }
     let paths = Paths::from_env();
     match cli.command {
-        None => {}
+        None => match sezit::bundle::app_of(sezit::bundle::this_program()) {
+            Some(app) => report(open_app(&paths, app)),
+            None => welcome(&paths),
+        },
         Some(Cmd::Speak) => speak(),
         Some(Cmd::Stop) => {
             if let Err(e) = stop(&paths) {
-                claudible::log::log(&paths, &format!("stop failed: {e}"));
+                sezit::log::log(&paths, &format!("stop failed: {e}"));
             }
         }
         Some(Cmd::Mute) => report(set_muted(&paths, true)),
@@ -473,15 +582,27 @@ fn main() {
             println!("{}", if now { "muted" } else { "unmuted" });
         }
         Some(Cmd::Repeat) => repeat(&paths),
-        Some(Cmd::Menubar { selftest }) => {
-            report(current_bin().and_then(|bin| claudible::menubar::run(&paths, &bin, selftest)))
-        }
-        Some(Cmd::Setup) => report(current_bin().and_then(|bin| {
-            claudible::setup::run_setup(
-                &claudible::prompt::TtyPrompter,
+        Some(Cmd::Menubar { selftest }) => report(current_bin().and_then(|bin| {
+            if sezit::menubar::lock::is_held(&paths) {
+                println!("The menu-bar app is already running.");
+                return Ok(());
+            }
+            sezit::menubar::run(
                 &paths,
                 &bin,
-                &claudible::login_item::RealLaunchCtl,
+                if selftest {
+                    Start::Selftest
+                } else {
+                    Start::Quiet
+                },
+            )
+        })),
+        Some(Cmd::Setup) => report(current_bin().and_then(|bin| {
+            sezit::setup::run_setup(
+                &sezit::prompt::TtyPrompter,
+                &paths,
+                &bin,
+                &sezit::login_item::RealLaunchCtl,
             )
         })),
         Some(Cmd::Upgrade { check }) => report(upgrade_cmd(&paths, check)),
@@ -493,12 +614,18 @@ fn main() {
             if restore_backup {
                 println!("Note: restoring the backup discards any settings.json changes made after install.");
             }
-            report(claudible::uninstall::run_uninstall(
-                &paths,
-                purge,
-                restore_backup,
-                &claudible::login_item::RealLaunchCtl,
-            ))
+            report(
+                sezit::uninstall::run_uninstall(
+                    &paths,
+                    purge,
+                    restore_backup,
+                    &sezit::login_item::RealLaunchCtl,
+                )
+                .map(|()| {
+                    println!("Removed sezit's hooks, login item, settings and logs. Saved transcripts are kept.");
+                    println!("To remove the program too: cargo uninstall sezit");
+                }),
+            )
         }
         Some(Cmd::Kokoro { action }) => report(kokoro_cmd(&paths, action)),
         Some(Cmd::Config { action }) => report(config_cmd(&paths, action)),

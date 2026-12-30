@@ -1,52 +1,60 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640" role="img" aria-labelledby="t d">
-<title id="t">claudible menu-bar icon and right-click menu (illustration)</title>
-<desc id="d">An illustration of the claudible menu-bar icon and its right-click menu in the default state, using the real menu labels. Not a screenshot.</desc>
-<rect width="900" height="640" rx="14" fill="#1f2335"/>
-<rect x="0" y="0" width="900" height="34" rx="14" fill="#2a2f45"/><rect x="0" y="20" width="900" height="14" fill="#2a2f45"/>
-<text x="20" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#9aa5ce">Menu bar</text>
-<rect x="520" y="5" width="36" height="24" rx="6" fill="#3b4261"/><text x="528" y="24" font-size="16">🔊</text>
-<text x="566" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#7aa2f7">claudible icon</text>
-<rect x="40" y="60" width="330" height="456" rx="10" fill="#2b3048" stroke="#4a5173"/>
-<text x="78" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Mute voice</text>
-<text x="78" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Stop current reading</text>
-<text x="78" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Repeat last reply</text>
-<line x1="52" y1="163" x2="358" y2="163" stroke="#4a5173"/>
-<text x="78" y="188" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Voice</text>
-<text x="342" y="188" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#7f88b0">▸</text>
-<text x="78" y="218" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Speed</text>
-<text x="342" y="218" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#7f88b0">▸</text>
-<text x="78" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Engine</text>
-<text x="342" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#7f88b0">▸</text>
-<text x="78" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Read</text>
-<text x="342" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#7f88b0">▸</text>
-<text x="54" y="308" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#9ece6a">✓</text>
-<text x="78" y="308" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Speak &#x27;code block skipped&#x27; notice</text>
-<text x="78" y="338" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Save transcripts to Markdown</text>
-<line x1="52" y1="353" x2="358" y2="353" stroke="#4a5173"/>
-<text x="78" y="378" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Test voice</text>
-<text x="78" y="408" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Start at login</text>
-<text x="78" y="438" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Run doctor…</text>
-<text x="78" y="468" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">About claudible</text>
-<text x="78" y="498" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#c0caf5">Quit claudible</text>
-<text x="440" y="72" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#7aa2f7">Speed submenu</text>
-<rect x="440" y="80" width="330" height="118" rx="10" fill="#2b3048" stroke="#4a5173"/>
-<text x="474" y="105" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#c0caf5">Slow</text>
-<text x="452" y="131" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#9ece6a">✓</text>
-<text x="474" y="131" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#c0caf5">Normal</text>
-<text x="474" y="157" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#c0caf5">Fast</text>
-<text x="474" y="183" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#c0caf5">Faster</text>
-<text x="440" y="238" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#7aa2f7">Engine submenu (Kokoro model not downloaded)</text>
-<rect x="440" y="246" width="330" height="92" rx="10" fill="#2b3048" stroke="#4a5173"/>
-<text x="452" y="271" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#9ece6a">✓</text>
-<text x="474" y="271" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#c0caf5">System voice</text>
-<text x="474" y="297" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#6b7394">Kokoro voice</text>
-<text x="474" y="323" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#c0caf5">Download Kokoro voice…</text>
-<text x="440" y="378" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#7aa2f7">Read submenu</text>
-<rect x="440" y="386" width="330" height="92" rx="10" fill="#2b3048" stroke="#4a5173"/>
-<text x="452" y="411" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#9ece6a">✓</text>
-<text x="474" y="411" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#c0caf5">Final answer</text>
-<text x="474" y="437" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#c0caf5">Everything since my prompt</text>
-<text x="474" y="463" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#c0caf5">Short summary</text>
-<text x="40" y="606" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#7f88b0">Left-click the icon toggles mute; right-click opens the menu. Default state shown (a muted icon is 🔇).</text>
-<text x="40" y="626" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#7f88b0">Illustration based on the real menu labels. Not a screenshot. The Voice submenu lists your Mac's voices.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="410" viewBox="0 0 900 410" role="img" aria-labelledby="t d"><title id="t">sezit menu-bar icon and menu (illustration)</title><desc id="d">The sezit menu-bar icon, its menu, and the Voice, Speed and Read Aloud submenus, with the real labels. Not a screenshot.</desc><rect width="900" height="410" rx="14" fill="#161618"/><path d="M0 34V14a14 14 0 0 1 14-14h872a14 14 0 0 1 14 14v20z" fill="#1f1f22"/>
+<rect x="34" y="4" width="34" height="26" rx="6" fill="#48484a"/><g transform="translate(42 8) scale(1)" stroke="#fff" stroke-linecap="round"><line x1="2.5" y1="9" x2="2.51" y2="9" stroke-width="2.6"/><line x1="5.44" y1="4.95" x2="7.55" y2="2.04" stroke-width="1.6"/><line x1="6.96" y1="6.73" x2="15.15" y2="2.55" stroke-width="1.6"/><line x1="7.5" y1="9" x2="12.5" y2="9" stroke-width="1.6"/><line x1="6.96" y1="11.27" x2="15.15" y2="15.45" stroke-width="1.6"/><line x1="5.44" y1="13.05" x2="7.55" y2="15.96" stroke-width="1.6"/></g>
+<text x="880" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#f2f2f4" text-anchor="end">9:41 AM</text>
+<g transform="translate(640 8) scale(1)" stroke="#fff" stroke-linecap="round"><line x1="2.5" y1="9" x2="2.51" y2="9" stroke-width="2.6"/><line x1="6.54" y1="3.43" x2="7.55" y2="2.04" stroke-width="1.6"/><line x1="8.88" y1="5.75" x2="15.15" y2="2.55" stroke-width="1.6"/><line x1="6.96" y1="11.27" x2="9.39" y2="12.51" stroke-width="1.6"/><line x1="5.44" y1="13.05" x2="7.55" y2="15.96" stroke-width="1.6"/><line x1="2.4" y1="2.4" x2="15.6" y2="15.6" stroke-width="1.6"/></g>
+<text x="664" y="22" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#98989d" text-anchor="start">while muted</text>
+<rect x="34" y="42" width="270" height="333" rx="9" fill="#2c2c2e" stroke="#48484a"/>
+<text x="62" y="65" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Mute</text>
+<text x="290" y="65" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#98989d" text-anchor="end">⌃⌥M</text>
+<text x="62" y="89" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#77777c" text-anchor="start">Stop Reading</text>
+<text x="290" y="89" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#77777c" text-anchor="end">⌃⌥S</text>
+<text x="62" y="113" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Repeat Last Reply</text>
+<text x="290" y="113" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#98989d" text-anchor="end">⌃⌥R</text>
+<line x1="46" y1="125.5" x2="292" y2="125.5" stroke="#48484a"/>
+<rect x="39" y="131" width="260" height="24" rx="5" fill="#0a64d8"/>
+<text x="62" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Voice</text>
+<text x="290" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="end">›</text>
+<text x="62" y="172" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Speed</text>
+<text x="290" y="172" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#98989d" text-anchor="end">›</text>
+<text x="62" y="196" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Read Aloud</text>
+<text x="290" y="196" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#98989d" text-anchor="end">›</text>
+<line x1="46" y1="208.5" x2="292" y2="208.5" stroke="#48484a"/>
+<text x="62" y="231" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Save Transcripts</text>
+<text x="46" y="255" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">✓</text>
+<text x="62" y="255" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Open at Login</text>
+<line x1="46" y1="267.5" x2="292" y2="267.5" stroke="#48484a"/>
+<text x="62" y="290" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Settings…</text>
+<text x="290" y="290" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#98989d" text-anchor="end">⌘,</text>
+<text x="62" y="314" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Check for Problems</text>
+<text x="62" y="338" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">About Sezit</text>
+<text x="62" y="362" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Quit Sezit</text>
+<text x="290" y="362" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#98989d" text-anchor="end">⌘Q</text>
+<rect x="306" y="125" width="284" height="178" rx="9" fill="#2c2c2e" stroke="#48484a"/>
+<text x="318" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#98989d" text-anchor="start" font-weight="600">Natural Voices (Kokoro)</text>
+<text x="334" y="172" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Download Natural Voices (350 MB)</text>
+<line x1="318" y1="184.5" x2="578" y2="184.5" stroke="#48484a"/>
+<text x="318" y="207" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#98989d" text-anchor="start" font-weight="600">System Voices</text>
+<text x="318" y="231" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">✓</text>
+<text x="334" y="231" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">System Default</text>
+<text x="334" y="255" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">More System Voices</text>
+<text x="576" y="255" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#98989d" text-anchor="end">›</text>
+<line x1="318" y1="267.5" x2="578" y2="267.5" stroke="#48484a"/>
+<text x="334" y="290" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Play Sample</text>
+<text x="612" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#98989d" text-anchor="start">Speed</text>
+<rect x="612" y="76" width="250" height="108" rx="9" fill="#2c2c2e" stroke="#48484a"/>
+<text x="640" y="99" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Slow</text>
+<text x="624" y="123" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">✓</text>
+<text x="640" y="123" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Normal</text>
+<text x="640" y="147" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Fast</text>
+<text x="640" y="171" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Faster</text>
+<text x="612" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#98989d" text-anchor="start">Read Aloud</text>
+<rect x="612" y="218" width="250" height="119" rx="9" fill="#2c2c2e" stroke="#48484a"/>
+<text x="624" y="241" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">✓</text>
+<text x="640" y="241" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Final Answer</text>
+<text x="640" y="265" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Everything Since My Prompt</text>
+<text x="640" y="289" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Short Summary</text>
+<line x1="624" y1="301.5" x2="850" y2="301.5" stroke="#48484a"/>
+<text x="624" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">✓</text>
+<text x="640" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#f2f2f4" text-anchor="start">Announce Skipped Code</text>
+<text x="34" y="396" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#98989d" text-anchor="start">Illustration with the real menu labels, before the natural voices are downloaded. Not a screenshot.</text>
 </svg>

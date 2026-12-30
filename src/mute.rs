@@ -1,6 +1,6 @@
 use crate::paths::Paths;
 use crate::speech::stop;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 
 pub fn is_muted(paths: &Paths) -> bool {
     paths.mute_flag.exists()
@@ -23,8 +23,8 @@ pub fn set_muted(paths: &Paths, muted: bool) -> Result<()> {
     }
 }
 
-fn io_err(paths: &Paths, e: std::io::Error) -> ClaudibleError {
-    ClaudibleError::new(
+fn io_err(paths: &Paths, e: std::io::Error) -> SezitError {
+    SezitError::new(
         "Can't change the mute setting",
         format!("{}: {e}", paths.mute_flag.display()),
         "Check that the config directory is writable",

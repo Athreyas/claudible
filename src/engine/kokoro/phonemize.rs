@@ -1,41 +1,104 @@
 //! Text -> IPA phonemes by running the system `espeak-ng` as a separate
 //! process. (espeak-ng is GPL; running it as a program, never linking it,
-//! keeps claudible MIT OR Apache-2.0.)
+//! keeps sezit MIT OR Apache-2.0.)
 use super::proc::wait_deadline;
 use crate::paths::Paths;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use regex::Regex;
-use std::ffi::OsStr;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{mpsc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub trait Phonemizer: Send + Sync {
     fn phonemize(&self, text: &str) -> Result<String>;
 }
 
-/// Directories searched after `PATH`: Homebrew on Apple Silicon and Intel.
-const EXTRA_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
-
-/// `espeak-ng` on `PATH`, then in the usual Homebrew directories.
-pub fn find_espeak() -> Option<PathBuf> {
-    let extra: Vec<&Path> = EXTRA_DIRS.iter().map(Path::new).collect();
-    find_espeak_in(std::env::var_os("PATH").as_deref(), &extra)
+/// The state of espeak-ng on this Mac.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Espeak {
+    /// This copy answers.
+    Ready(PathBuf),
+    /// There is one, but it doesn't work: why.
+    Broken(PathBuf, String),
+    Missing,
 }
 
-/// Lookup with an explicit `PATH` value and extra directories (testable).
-pub fn find_espeak_in(path_var: Option<&OsStr>, extra: &[&Path]) -> Option<PathBuf> {
-    let from_path = path_var
-        .map(|p| std::env::split_paths(p).collect::<Vec<_>>())
-        .unwrap_or_default();
-    from_path
+/// The first espeak-ng that works: the one that the Mac app carries, else the
+/// one in any of the usual places.
+pub fn espeak() -> Espeak {
+    let mut copies = crate::tools::everywhere("espeak-ng");
+    if let Some(ours) = crate::bundle::helper("espeak-ng") {
+        copies.insert(0, ours);
+    }
+    first_working(copies)
+}
+
+/// `espeak` among `copies`, best first.
+pub fn first_working(copies: Vec<PathBuf>) -> Espeak {
+    let mut broken = None;
+    for bin in copies {
+        match answers(&bin) {
+            Ok(()) => return Espeak::Ready(bin),
+            Err(why) => broken = broken.or(Some(Espeak::Broken(bin, why))),
+        }
+    }
+    broken.unwrap_or(Espeak::Missing)
+}
+
+/// The espeak-ng to use, if one works.
+pub fn find_espeak() -> Option<PathBuf> {
+    match espeak() {
+        Espeak::Ready(bin) => Some(bin),
+        _ => None,
+    }
+}
+
+type Known = (
+    PathBuf,
+    (u64, i64, i64),
+    Instant,
+    std::result::Result<(), String>,
+);
+static KNOWN: Mutex<Vec<Known>> = Mutex::new(Vec::new());
+
+/// Ask every copy again, as after installing one.
+pub fn ask_again() {
+    KNOWN.lock().unwrap_or_else(|p| p.into_inner()).clear();
+}
+
+/// Whether `bin` turns a word into sounds. One that can't find its data says
+/// nothing at all, and the reply would be silent. Asked every second by the
+/// menu, so an answer is kept for a minute, or until the file changes.
+fn answers(bin: &Path) -> std::result::Result<(), String> {
+    const FOR: Duration = Duration::from_secs(60);
+    let changed = std::fs::metadata(bin).map_or((0, 0, 0), |m| {
+        use std::os::unix::fs::MetadataExt;
+        (m.ino(), m.ctime(), m.ctime_nsec())
+    });
+    let mut known = KNOWN.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((.., r)) = known
         .iter()
-        .map(PathBuf::as_path)
-        .chain(extra.iter().copied())
-        .map(|d| d.join("espeak-ng"))
-        .find(|p| p.is_file())
+        .find(|(p, t, at, _)| p == bin && *t == changed && at.elapsed() < FOR)
+    {
+        return r.clone();
+    }
+    let r = match EspeakCli::new(bin.to_path_buf()).run_raw(SENTINEL) {
+        Ok(ipa) if ipa.is_empty() => Err("it gives no sounds for a word".to_string()),
+        Ok(_) => Ok(()),
+        // One line is enough: a missing library is reported at length.
+        Err(e) => Err(e
+            .why
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches('.')
+            .to_string()),
+    };
+    known.retain(|(p, ..)| p != bin);
+    known.push((bin.to_path_buf(), changed, Instant::now(), r.clone()));
+    r
 }
 
 /// Punctuation espeak would drop; we keep it, as Kokoro's vocabulary has it.
@@ -107,7 +170,7 @@ pub fn check_stdin_write(result: std::io::Result<()>, child_succeeded: bool) -> 
     match result {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe && child_succeeded => Ok(()),
-        Err(e) => Err(ClaudibleError::new(
+        Err(e) => Err(SezitError::new(
             "Can't send text to espeak-ng",
             e.to_string(),
             "Re-run; if it keeps happening reinstall it with `brew reinstall espeak-ng`",
@@ -209,13 +272,20 @@ impl EspeakCli {
     /// stderr are drained concurrently, under a deadline.
     fn run_raw(&self, fragment: &str) -> Result<String> {
         let fail = |why: String| {
-            ClaudibleError::new(
+            SezitError::new(
                 "Can't run espeak-ng",
                 why,
-                "Install it with `brew install espeak-ng`",
+                "Run `sezit doctor` to repair it",
             )
         };
-        let mut child = Command::new(&self.bin)
+        let mut cmd = Command::new(&self.bin);
+        if let Some(data) = crate::bundle::helper_data(&self.bin) {
+            cmd.env("ESPEAK_DATA_PATH", data);
+        } else if std::env::var_os("ESPEAK_DATA_PATH").is_some_and(|d| !Path::new(&d).is_dir()) {
+            // Left over from another install, it would hide this one's data.
+            cmd.env_remove("ESPEAK_DATA_PATH");
+        }
+        let mut child = cmd
             .args(["-q", "-b", "1", "-v", "en-us", "--ipa"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -250,7 +320,7 @@ impl EspeakCli {
         let status =
             match wait_deadline(&mut child, self.timeout) {
                 Ok(Some(st)) => st,
-                Ok(None) => return Err(ClaudibleError::new(
+                Ok(None) => return Err(SezitError::new(
                     "espeak-ng did not answer",
                     format!("it timed out after {:?}", self.timeout),
                     "Try again; if it keeps hanging reinstall it with `brew reinstall espeak-ng`",

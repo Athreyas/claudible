@@ -1,11 +1,10 @@
 [package]
-name = "claudible"
-version = "0.1.0-rc.4"
+name = "sezit"
+version = "0.2.0"
 edition = "2021"
 description = "Give Claude Code a voice: reads its replies aloud, skips the code, lives in your menu bar."
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/Athreyas/claudible"
-homepage = "https://github.com/Athreyas/claudible"
+repository = "https://github.com/Athreyas/sezit"
 readme = "README.md"
 keywords = ["claude", "tts", "text-to-speech", "macos", "menu-bar"]
 categories = ["command-line-utilities", "multimedia::audio"]
@@ -19,6 +18,7 @@ exclude = [
     "/CODE_OF_CONDUCT.md",
     "/SECURITY.md",
     "/packaging/",
+    "/examples/",
     "/scripts/",
     "/tests/",
 ]
@@ -35,7 +35,7 @@ serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 sysinfo = "0.40.5"
 toml = "0.8"
-zip = { version = "2", default-features = false }
+zip = { version = "9", default-features = false }
 # native-certs: trust the macOS keychain (work networks that inspect HTTPS
 # install their own root there); proxy-from-env: honour HTTPS_PROXY.
 ureq = { version = "2", default-features = false, features = ["tls", "native-certs", "proxy-from-env"] }
@@ -45,6 +45,70 @@ global-hotkey = "0.11"
 semver = "1"
 console = "0.16"
 
+# Already used by tray-icon and tao; needed directly for the settings window and
+# to bring the About window to the front.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "NSAccessibility",
+    "NSAccessibilityProtocols",
+    "NSAlert",
+    "NSApplication",
+    "NSBitmapImageRep",
+    "NSBox",
+    "NSButton",
+    "NSButtonCell",
+    "NSCell",
+    "NSClipView",
+    "NSColor",
+    "NSControl",
+    "NSEvent",
+    "NSFont",
+    "NSFontDescriptor",
+    "NSGraphics",
+    "NSImage",
+    "NSImageRep",
+    "NSImageView",
+    "NSLayoutAnchor",
+    "NSLayoutConstraint",
+    "NSOpenPanel",
+    "NSPanel",
+    "NSProgressIndicator",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSSavePanel",
+    "NSScrollView",
+    "NSSegmentedControl",
+    "NSStackView",
+    "NSStepper",
+    "NSSwitch",
+    "NSTabView",
+    "NSTabViewController",
+    "NSTabViewItem",
+    "NSText",
+    "NSTextField",
+    "NSUserInterfaceLayout",
+    "NSView",
+    "NSViewController",
+    "NSWindow",
+    "NSWorkspace",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSDate",
+    "NSDateFormatter",
+    "NSFormatter",
+    "NSGeometry",
+    "NSObject",
+    "NSString",
+    "NSURL",
+] }
+
 [dev-dependencies]
 tempfile = "3"
-tiny_http = "0.12.0"
+tiny_http = "0.12.2"
+# Already used by tray-icon; writes the Mac app's icon files.
+png = "0.18"

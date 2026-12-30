@@ -1,12 +1,12 @@
 mod common;
-use claudible::config::{Config, EngineKind};
-use claudible::paths::Paths;
-use claudible::setup::{run_setup, run_setup_with};
 use common::{FailingCtl, FakeCtl, FakeInstaller, Script};
+use sezit::config::{Config, EngineKind};
+use sezit::paths::Paths;
+use sezit::setup::{run_setup, run_setup_with};
 use std::fs;
 use std::path::Path;
 
-const BIN: &str = "/opt/homebrew/bin/claudible";
+const BIN: &str = "/opt/homebrew/bin/sezit";
 
 fn settings_text(p: &Paths) -> String {
     fs::read_to_string(&p.claude_settings).unwrap()
@@ -31,7 +31,7 @@ fn setup_default_path_installs_hooks_with_absolute_bin() {
 #[test]
 #[allow(clippy::assertions_on_constants)]
 fn setup_offers_login_item_now_that_menubar_exists() {
-    assert!(claudible::setup::MENUBAR_AVAILABLE);
+    assert!(sezit::setup::MENUBAR_AVAILABLE);
     let d = tempfile::tempdir().unwrap();
     let p = Paths::under(d.path());
     let s = Script::new(0, vec![]);
@@ -43,7 +43,7 @@ fn setup_offers_login_item_now_that_menubar_exists() {
         .borrow()
         .iter()
         .any(|c| c.starts_with("bootstrap ")));
-    assert!(claudible::login_item::is_enabled(&p.launch_agents));
+    assert!(sezit::login_item::is_enabled(&p.launch_agents));
 }
 
 #[test]
@@ -232,27 +232,20 @@ fn stable_bin_path_prefers_prefix_symlink_over_cellar() {
     use std::os::unix::fs::symlink;
     let d = tempfile::tempdir().unwrap();
     let root = d.path().canonicalize().unwrap();
-    let cellar_bin = root.join("Cellar/claudible/0.1.0/bin");
+    let cellar_bin = root.join("Cellar/sezit/0.1.0/bin");
     fs::create_dir_all(&cellar_bin).unwrap();
     fs::create_dir_all(root.join("bin")).unwrap();
-    fs::write(cellar_bin.join("claudible"), b"x").unwrap();
-    symlink(
-        "../Cellar/claudible/0.1.0/bin/claudible",
-        root.join("bin/claudible"),
-    )
-    .unwrap();
-    let real = cellar_bin.join("claudible");
-    assert_eq!(
-        claudible::setup::stable_bin_path(&real),
-        root.join("bin/claudible")
-    );
+    fs::write(cellar_bin.join("sezit"), b"x").unwrap();
+    symlink("../Cellar/sezit/0.1.0/bin/sezit", root.join("bin/sezit")).unwrap();
+    let real = cellar_bin.join("sezit");
+    assert_eq!(sezit::setup::stable_bin_path(&real), root.join("bin/sezit"));
     // symlink pointing elsewhere: fall back to the real path
-    fs::remove_file(root.join("bin/claudible")).unwrap();
-    fs::write(root.join("bin/claudible"), b"other").unwrap();
-    assert_eq!(claudible::setup::stable_bin_path(&real), real);
+    fs::remove_file(root.join("bin/sezit")).unwrap();
+    fs::write(root.join("bin/sezit"), b"other").unwrap();
+    assert_eq!(sezit::setup::stable_bin_path(&real), real);
     // not in a Cellar: canonical path
-    let plain = root.join("bin/claudible");
-    assert_eq!(claudible::setup::stable_bin_path(&plain), plain);
+    let plain = root.join("bin/sezit");
+    assert_eq!(sezit::setup::stable_bin_path(&plain), plain);
 }
 
 fn kokoro_setup(
@@ -289,7 +282,7 @@ fn setup_kokoro_download_failure_is_non_fatal_and_config_saved() {
     assert!(s.questions().iter().any(|l| l.starts_with("info:")
         && l.contains("no network")
         && l.contains("Check your network")
-        && l.contains("claudible kokoro install")));
+        && l.contains("sezit kokoro install")));
 }
 
 #[test]
@@ -301,7 +294,7 @@ fn setup_kokoro_declined_download_prints_retry_command() {
     assert!(s
         .questions()
         .iter()
-        .any(|l| l.starts_with("info:") && l.contains("claudible kokoro install")));
+        .any(|l| l.starts_with("info:") && l.contains("sezit kokoro install")));
 }
 
 #[test]
@@ -346,6 +339,83 @@ fn setup_archive_dir_failure_is_non_fatal_and_config_saved() {
     assert!(s.questions().iter().any(|l| l.starts_with("info:")
         && l.contains("Warning")
         && l.contains("transcript")
-        && l.contains("claudible config set archive_dir")));
-    assert!(settings_text(&p).contains("claudible speak"));
+        && l.contains("sezit config set archive_dir")));
+    assert!(settings_text(&p).contains("sezit speak"));
+}
+
+/// A prompter nobody answers, as in a script or a pipe.
+struct Nobody;
+impl sezit::prompt::Prompter for Nobody {
+    fn confirm(&self, _: &str, _: bool) -> bool {
+        false
+    }
+    fn answer(&self, _: &str, _: bool) -> Option<bool> {
+        None
+    }
+    fn choose(&self, _: &str, _: &[&str], default: usize) -> usize {
+        default
+    }
+    fn info(&self, _: &str) {}
+}
+
+#[test]
+fn setup_again_keeps_or_changes_what_was_chosen() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    let ctl = FakeCtl::default();
+    let secrets = "may contain code and secrets";
+    let state = || {
+        (
+            Config::load(&p).unwrap().archive_enabled,
+            sezit::login_item::is_enabled(&p.launch_agents),
+        )
+    };
+    run_setup(
+        &Script::new(0, vec![(secrets, true)]),
+        &p,
+        Path::new(BIN),
+        &ctl,
+    )
+    .unwrap();
+    assert_eq!(state(), (true, true));
+    // Pressing Return on every question changes nothing.
+    run_setup(&Script::new(0, vec![]), &p, Path::new(BIN), &ctl).unwrap();
+    assert_eq!(state(), (true, true));
+    // Nor does running it where nobody can answer.
+    run_setup(&Nobody, &p, Path::new(BIN), &ctl).unwrap();
+    assert_eq!(state(), (true, true));
+    // No means off.
+    let no = Script::new(0, vec![(secrets, false), ("menu-bar", false)]);
+    run_setup(&no, &p, Path::new(BIN), &ctl).unwrap();
+    assert_eq!(state(), (false, false));
+    // And off is now what Return keeps.
+    run_setup(&Script::new(0, vec![]), &p, Path::new(BIN), &ctl).unwrap();
+    assert_eq!(state(), (false, false));
+}
+
+#[test]
+fn setup_again_does_not_mute() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    fs::create_dir_all(&p.claude_dir).unwrap();
+    fs::write(p.claude_dir.join(".mute"), b"").unwrap();
+    let ctl = FakeCtl::default();
+    run_setup(&Script::new(0, vec![]), &p, Path::new(BIN), &ctl).unwrap();
+    sezit::mute::set_muted(&p, false).unwrap();
+    run_setup(&Script::new(0, vec![]), &p, Path::new(BIN), &ctl).unwrap();
+    assert!(!p.mute_flag.exists());
+}
+
+#[test]
+fn setup_checks_settings_before_downloading() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    fs::create_dir_all(&p.claude_dir).unwrap();
+    fs::write(&p.claude_settings, "{ not json").unwrap();
+    let inst = FakeInstaller::ok();
+    let s = Script::new(1, vec![]);
+    let r = run_setup_with(&s, &p, Path::new(BIN), &FakeCtl::default(), true, &inst);
+    assert!(r.is_err());
+    assert_eq!(inst.calls.get(), 0);
+    assert_eq!(settings_text(&p), "{ not json");
 }

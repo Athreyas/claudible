@@ -37,7 +37,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement by contacting the maintainer, [@Athreyas](https://github.com/Athreyas), through the repository: either open a private security advisory on the [repository's Security tab](https://github.com/Athreyas/claudible/security/advisories/new) (it is visible only to the maintainer) or, for something that is not sensitive, mention the maintainer on an issue. All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement by contacting the maintainer, [@Athreyas](https://github.com/Athreyas), through the repository: either open a private security advisory on the [repository's Security tab](https://github.com/Athreyas/sezit/security/advisories/new) (it is visible only to the maintainer) or, for something that is not sensitive, mention the maintainer on an issue. All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 

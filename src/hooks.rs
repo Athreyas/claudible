@@ -1,7 +1,8 @@
-//! Safe editing of Claude Code's `settings.json`: install/uninstall claudible's
+//! Safe editing of Claude Code's `settings.json`: install/uninstall sezit's
 //! hooks and find (and remove) other speech hooks. Library code: never prints.
 
-use crate::error::{ClaudibleError, Result};
+use crate::error::{Result, SezitError};
+use crate::migrate::OLD_NAME;
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,6 +12,8 @@ pub struct InstallReport {
     pub added: Vec<String>,
     pub already_present: Vec<String>,
     pub backup: Option<PathBuf>,
+    /// Hooks that ran Claudible, this app's old name, now run it.
+    pub took_over: bool,
 }
 
 /// Position of one hook inside a settings file as read at scan time.
@@ -21,6 +24,9 @@ pub struct HookRef {
     pub hook_index: usize,
     pub command: String,
 }
+
+/// The program name in our hooks, and of our folders.
+pub const NAME: &str = "sezit";
 
 /// (event, subcommand, timeout seconds)
 const OUR_HOOKS: [(&str, &str, u64); 2] = [("Stop", "speak", 10), ("UserPromptSubmit", "stop", 5)];
@@ -93,14 +99,99 @@ fn file_name_of(token: &str) -> &str {
         .unwrap_or("")
 }
 
-/// True iff `command` is exactly `<path>/claudible speak|stop`.
+/// The program in `command` if that is exactly `<path>/<program> speak|stop`.
+fn speaker_hook(command: &str) -> Option<String> {
+    let t = split_words(command).filter(|t| t.len() == 2)?;
+    (t[1] == "speak" || t[1] == "stop").then(|| file_name_of(&t[0]).to_string())
+}
+
+/// True iff `command` is exactly `<path>/sezit speak|stop`, or the same under
+/// the app's old name.
 pub fn is_ours(command: &str) -> bool {
-    match split_words(command) {
-        Some(t) if t.len() == 2 => {
-            file_name_of(&t[0]) == "claudible" && (t[1] == "speak" || t[1] == "stop")
-        }
-        _ => false,
+    speaker_hook(command).is_some_and(|p| p == NAME || p == OLD_NAME)
+}
+
+fn is_old(command: &str) -> bool {
+    speaker_hook(command).is_some_and(|p| p == OLD_NAME)
+}
+
+/// Why Claude Code runs none of the hooks in the person's own settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blocked {
+    /// `disableAllHooks` is on in their settings.
+    Off,
+    /// Their organization allows only its own hooks.
+    Organization,
+}
+
+/// Where an organization keeps Claude Code's settings on a Mac.
+pub const MANAGED_DIR: &str = "/Library/Application Support/ClaudeCode";
+const MANAGED_PROFILES: &str = "/Library/Managed Preferences";
+
+fn is_true(doc: &Value, key: &str) -> bool {
+    // Settings fetched from claude.ai are kept with some details around them.
+    [Some(doc), doc.get("settings")]
+        .into_iter()
+        .flatten()
+        .any(|d| d.get(key) == Some(&Value::Bool(true)))
+}
+
+/// Whether Claude Code is set not to run our hooks, going by the files on this
+/// Mac. Only says so: an organization's setting is its own to change.
+pub fn blocked(settings: &Path, managed: &Path) -> Option<Blocked> {
+    let json =
+        |p: &Path| -> Option<Value> { serde_json::from_str(&fs::read_to_string(p).ok()?).ok() };
+    let mut theirs: Vec<Value> = Vec::new();
+    theirs.extend(json(&managed.join("managed-settings.json")));
+    for e in fs::read_dir(managed.join("managed-settings.d"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        theirs.extend(json(&e.path()));
     }
+    theirs.extend(
+        settings
+            .parent()
+            .and_then(|d| json(&d.join("remote-settings.json"))),
+    );
+    if theirs
+        .iter()
+        .any(|d| is_true(d, "allowManagedHooksOnly") || is_true(d, "disableAllHooks"))
+    {
+        return Some(Blocked::Organization);
+    }
+    json(settings)
+        .filter(|d| is_true(d, "disableAllHooks"))
+        .map(|_| Blocked::Off)
+}
+
+/// The same for a configuration profile, which only `plutil` can read.
+pub fn blocked_by_profile() -> bool {
+    let name = "com.anthropic.claudecode.plist";
+    let root = Path::new(MANAGED_PROFILES);
+    let mut plists = vec![root.join(name)];
+    if let Some(user) = std::env::var_os("USER") {
+        plists.push(root.join(user).join(name));
+    }
+    plists.iter().filter(|p| p.is_file()).any(|p| {
+        std::process::Command::new(crate::tools::system("/usr/bin/plutil"))
+            .args(["-convert", "json", "-o", "-"])
+            .arg(p)
+            .output()
+            .ok()
+            .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
+            .is_some_and(|d| is_true(&d, "allowManagedHooksOnly") || is_true(&d, "disableAllHooks"))
+    })
+}
+
+/// True if Claude Code still runs Claudible.
+pub fn has_old_hooks(settings: &Path) -> bool {
+    let mut found = false;
+    if let Ok(Some(doc)) = load(settings) {
+        for_each_hook(&doc, |_, _, _, cmd| found |= is_old(cmd));
+    }
+    found
 }
 
 fn is_foreign_speaker(command: &str) -> bool {
@@ -130,25 +221,30 @@ fn shell_quote(s: &str) -> String {
 
 // ---------------------------------------------------------------- file access
 
-fn bak_path(settings: &Path) -> PathBuf {
+/// The copy of `settings` that the program called `name` keeps.
+pub fn backup_path(settings: &Path, name: &str) -> PathBuf {
     let mut s = settings.as_os_str().to_os_string();
-    s.push(".claudible-bak");
+    s.push(format!(".{name}-bak"));
     PathBuf::from(s)
 }
 
-fn io_err(what: &str, path: &Path, e: std::io::Error) -> ClaudibleError {
-    ClaudibleError::new(
+fn bak_path(settings: &Path) -> PathBuf {
+    backup_path(settings, NAME)
+}
+
+fn io_err(what: &str, path: &Path, e: std::io::Error) -> SezitError {
+    SezitError::new(
         format!("{what} {}", path.display()),
         e.to_string(),
         "Check the path exists and is writable, then retry",
     )
 }
 
-fn bad_settings(path: &Path, why: impl Into<String>) -> ClaudibleError {
-    ClaudibleError::new(
+fn bad_settings(path: &Path, why: impl Into<String>) -> SezitError {
+    SezitError::new(
         format!("Cannot read Claude Code settings {}", path.display()),
         why,
-        "Fix the file by hand (it must be plain JSON, no comments); claudible left it untouched",
+        "Fix the file by hand (it must be plain JSON, no comments); sezit left it untouched",
     )
 }
 
@@ -184,7 +280,7 @@ fn load(settings: &Path) -> Result<Option<Map<String, Value>>> {
     Ok(Some(map))
 }
 
-/// Copy the existing file to `<settings>.claudible-bak` unless one exists.
+/// Copy the existing file to `<settings>.sezit-bak` unless one exists.
 fn ensure_backup(settings: &Path) -> Result<Option<PathBuf>> {
     let bak = bak_path(settings);
     if bak.exists() {
@@ -193,7 +289,12 @@ fn ensure_backup(settings: &Path) -> Result<Option<PathBuf>> {
     if !settings.exists() {
         return Ok(None);
     }
-    fs::copy(settings, &bak).map_err(|e| io_err("Cannot write backup", &bak, e))?;
+    use std::os::unix::fs::PermissionsExt;
+    let fail = |e| io_err("Cannot write backup", &bak, e);
+    let bytes = fs::read(settings).map_err(fail)?;
+    let mode = fs::metadata(settings).map_err(fail)?.permissions().mode() & 0o7777;
+    // Whole or not at all: a cut-off copy would later pass for the original.
+    crate::fsutil::write_atomic(&bak, &bytes, mode).map_err(fail)?;
     Ok(Some(bak))
 }
 
@@ -215,7 +316,7 @@ fn write_bytes(settings: &Path, bytes: &[u8]) -> Result<()> {
 
 fn write_doc(settings: &Path, doc: &Map<String, Value>) -> Result<()> {
     let mut text = serde_json::to_string_pretty(doc).map_err(|e| {
-        ClaudibleError::new(
+        SezitError::new(
             "Cannot serialize settings",
             e.to_string(),
             "Report this bug",
@@ -251,6 +352,35 @@ fn for_each_hook(doc: &Map<String, Value>, mut f: impl FnMut(&str, usize, usize,
             }
         }
     }
+}
+
+/// Visit the command of every hook of one event, for changing in place.
+fn for_each_hook_mut(doc: &mut Map<String, Value>, event: &str, mut f: impl FnMut(&mut String)) {
+    let groups = doc
+        .get_mut("hooks")
+        .and_then(|h| h.get_mut(event))
+        .and_then(Value::as_array_mut);
+    for g in groups.into_iter().flatten() {
+        let hooks = g.get_mut("hooks").and_then(Value::as_array_mut);
+        for h in hooks.into_iter().flatten() {
+            if let Some(Value::String(cmd)) = h.get_mut("command") {
+                f(cmd);
+            }
+        }
+    }
+}
+
+/// The programs sezit's own hooks run.
+pub fn our_programs(settings: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(Some(doc)) = load(settings) {
+        for_each_hook(&doc, |_, _, _, cmd| {
+            if is_ours(cmd) {
+                out.extend(split_words(cmd).and_then(|t| t.into_iter().next().map(PathBuf::from)));
+            }
+        });
+    }
+    out
 }
 
 /// Remove hooks at the given (event, group, hook) positions, then prune the
@@ -312,28 +442,49 @@ fn remove_positions(doc: &mut Map<String, Value>, mut pos: Vec<(String, usize, u
 
 // ---------------------------------------------------------------- public API
 
-/// Add claudible's Stop and UserPromptSubmit hooks, idempotently.
+/// Add sezit's Stop and UserPromptSubmit hooks, idempotently. Hooks that
+/// point to another copy of sezit, or to Claudible, are pointed to `bin`.
 pub fn install(settings: &Path, bin: &Path) -> Result<InstallReport> {
     let existed = settings.exists();
     let mut doc = load(settings)?.unwrap_or_default();
     let bin_str = bin.to_string_lossy();
     let mut added = Vec::new();
     let mut already_present = Vec::new();
+    let mut repaired = false;
+    let mut took_over = false;
 
     for (event, sub, timeout) in OUR_HOOKS {
+        let command = format!("{} {}", shell_quote(&bin_str), sub);
         let mut present = false;
-        for_each_hook(&doc, |ev, _, _, cmd| {
-            if ev == event && is_ours(cmd) && split_words(cmd).is_some_and(|t| t[1] == sub) {
+        for_each_hook_mut(&mut doc, event, |cmd| {
+            if is_ours(cmd) && split_words(cmd).is_some_and(|t| t[1] == sub) {
                 present = true;
+                // Left by a copy that has moved since, or by Claudible.
+                if *cmd != command {
+                    took_over |= is_old(cmd);
+                    *cmd = command.clone();
+                    repaired = true;
+                }
             }
         });
         if present {
+            // One is enough: with two, every reply is read twice.
+            let mut same = Vec::new();
+            for_each_hook(&doc, |ev, g, h, cmd| {
+                if ev == event && cmd == command {
+                    same.push((ev.to_string(), g, h));
+                }
+            });
+            if same.len() > 1 {
+                remove_positions(&mut doc, same.split_off(1));
+                repaired = true;
+            }
             already_present.push(event.to_string());
             continue;
         }
         let hook = json!({
             "type": "command",
-            "command": format!("{} {}", shell_quote(&bin_str), sub),
+            "command": command,
             "timeout": timeout,
         });
         let hooks = doc
@@ -351,15 +502,17 @@ pub fn install(settings: &Path, bin: &Path) -> Result<InstallReport> {
         added.push(event.to_string());
     }
 
-    if added.is_empty() {
+    if added.is_empty() && !repaired {
         let bak = bak_path(settings);
         return Ok(InstallReport {
             added,
             already_present,
             backup: bak.exists().then_some(bak),
+            took_over,
         });
     }
-    let backup = if existed {
+    // A copy with Claudible's hooks in it is not how things were before us.
+    let backup = if existed && !took_over {
         ensure_backup(settings)?
     } else {
         None
@@ -370,21 +523,29 @@ pub fn install(settings: &Path, bin: &Path) -> Result<InstallReport> {
         added,
         already_present,
         backup,
+        took_over,
     })
 }
 
-/// Remove claudible's hooks, or restore the pristine backup byte-for-byte.
+/// Remove sezit's hooks, or restore the pristine backup byte-for-byte.
 pub fn uninstall(settings: &Path, restore_backup: bool) -> Result<()> {
     if restore_backup {
         let bak = bak_path(settings);
         if !bak.exists() {
-            return Err(ClaudibleError::new(
+            return Err(SezitError::new(
                 "Cannot restore the settings backup",
                 format!("{} does not exist", bak.display()),
-                "Run uninstall without the restore option to remove only claudible's hooks",
+                "Run uninstall without the restore option to remove only sezit's hooks",
             ));
         }
         let bytes = fs::read(&bak).map_err(|e| io_err("Cannot read backup", &bak, e))?;
+        if !bytes.is_empty() && serde_json::from_slice::<Value>(&bytes).is_err() {
+            return Err(SezitError::new(
+                "Cannot restore the settings backup",
+                format!("{} is not valid JSON", bak.display()),
+                "Run uninstall without the restore option to remove only sezit's hooks",
+            ));
+        }
         return write_bytes(settings, &bytes);
     }
     let Some(mut doc) = load(settings)? else {
@@ -428,7 +589,7 @@ pub fn remove_hooks(settings: &Path, refs: &[HookRef]) -> Result<()> {
         return Ok(());
     }
     let Some(mut doc) = load(settings)? else {
-        return Err(ClaudibleError::new(
+        return Err(SezitError::new(
             "Cannot remove hooks",
             format!("{} does not exist", settings.display()),
             "Re-run the scan; the settings file changed",
@@ -445,7 +606,7 @@ pub fn remove_hooks(settings: &Path, refs: &[HookRef]) -> Result<()> {
             .and_then(|hs| hs.get(r.hook_index))
             .and_then(hook_command);
         if current != Some(r.command.as_str()) {
-            return Err(ClaudibleError::new(
+            return Err(SezitError::new(
                 format!(
                     "Cannot remove hook {}[{}][{}] from {}",
                     r.event,

@@ -21,14 +21,14 @@ if ! [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-formula="${FORMULA:-$root/packaging/homebrew-claudible/Formula/claudible.rb}"
-url="https://github.com/Athreyas/claudible/releases/download/v${version}/claudible-${version}-aarch64-apple-darwin.tar.gz"
+formula="${FORMULA:-$root/packaging/homebrew-sezit/Formula/sezit.rb}"
+url="https://github.com/Athreyas/sezit/releases/download/v${version}/sezit-${version}-aarch64-apple-darwin.tar.gz"
 
-# Lines are located by their trailing "# claudible-formula: <field>" marker.
+# Lines are located by their trailing "# sezit-formula: <field>" marker.
 V="$version" U="$url" S="$sha" perl -i -pe '
-  s{^(\s*version ")[^"]*(".*# claudible-formula: version)}{$1$ENV{V}$2};
-  s{^(\s*url ")[^"]*(".*# claudible-formula: url)}{$1$ENV{U}$2};
-  s{^(\s*sha256 ")[^"]*(".*# claudible-formula: sha256)}{$1$ENV{S}$2};
+  s{^(\s*version ")[^"]*(".*# sezit-formula: version)}{$1$ENV{V}$2};
+  s{^(\s*url ")[^"]*(".*# sezit-formula: url)}{$1$ENV{U}$2};
+  s{^(\s*sha256 ")[^"]*(".*# sezit-formula: sha256)}{$1$ENV{S}$2};
 ' "$formula"
 
 grep -q "version \"$version\"" "$formula" && grep -q "$url" "$formula" && grep -q "sha256 \"$sha\"" "$formula" \

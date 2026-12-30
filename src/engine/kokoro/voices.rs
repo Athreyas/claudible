@@ -1,7 +1,7 @@
 //! Voice style vectors from `voices-v1.0.bin`: an npz (zip of STORE entries)
 //! of `<voice>.npy`, each float32 `[510, 1, 256]`.
 use crate::models::ModelFiles;
-use crate::{ClaudibleError, Result};
+use crate::{Result, SezitError};
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -14,11 +14,11 @@ pub trait Styles: Send + Sync {
     fn style_for(&self, voice: &str, n_tokens: usize) -> Result<Vec<f32>>;
 }
 
-fn err(why: impl Into<String>) -> ClaudibleError {
-    ClaudibleError::new(
+fn err(why: impl Into<String>) -> SezitError {
+    SezitError::new(
         "Can't read the Kokoro voices file",
         why,
-        "Re-run `claudible kokoro install` to download it again",
+        "Re-run `sezit kokoro install` to download it again",
     )
 }
 
@@ -32,7 +32,7 @@ pub fn list_voices(files: &ModelFiles) -> Vec<String> {
     };
     let mut names: Vec<String> = z
         .file_names()
-        .filter_map(|n| n.strip_suffix(".npy").map(str::to_string))
+        .filter_map(|n| Some(n.ok()?.strip_suffix(".npy")?.to_string()))
         .collect();
     names.sort();
     names

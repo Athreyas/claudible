@@ -1,9 +1,9 @@
-use claudible::config::{Config, ReadMode};
-use claudible::engine::Engine;
-use claudible::mute::{is_muted, set_muted};
-use claudible::paths::Paths;
-use claudible::speech::{process_start_time, run_hook, stop, PidRecord};
-use claudible::Result;
+use sezit::config::{Config, ReadMode};
+use sezit::engine::Engine;
+use sezit::mute::{is_muted, set_muted};
+use sezit::paths::Paths;
+use sezit::speech::{process_start_time, run_hook, stop, PidRecord};
+use sezit::Result;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 use std::sync::Mutex;
@@ -264,14 +264,14 @@ fn speak_subcommand_detaches_stdio() {
     std::fs::write(&fake, "#!/bin/sh\nsleep 5\n").unwrap();
     std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let input = transcript(&d, "Hello there.");
-    let exe = env!("CARGO_BIN_EXE_claudible");
-    let path = format!("{}:/bin:/usr/bin", bin.display());
+    let exe = env!("CARGO_BIN_EXE_sezit");
+    let tools = bin;
     let mk = |arg: &str| {
         let mut c = Command::new(exe);
         c.arg(arg)
-            .env("CLAUDIBLE_HOME", d.path())
+            .env("SEZIT_HOME", d.path())
             .env("CLAUDE_HOME", d.path().join(".claude"))
-            .env("PATH", &path);
+            .env("SEZIT_TEST_TOOLS", &tools);
         c
     };
     let start = Instant::now();
@@ -304,13 +304,13 @@ fn speak_subcommand_detaches_stdio() {
     );
 }
 
-fn fake_say_env(d: &TempDir) -> String {
+fn fake_say_env(d: &TempDir) -> std::path::PathBuf {
     let bin = d.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let fake = bin.join("say");
     std::fs::write(&fake, "#!/bin/sh\nsleep 5\n").unwrap();
     std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    format!("{}:/bin:/usr/bin", bin.display())
+    bin
 }
 
 fn wait_for(f: impl Fn() -> bool) -> bool {
@@ -327,14 +327,14 @@ fn wait_for(f: impl Fn() -> bool) -> bool {
 fn say_test_writes_pid_record_and_is_stoppable() {
     let d = tempfile::tempdir().unwrap();
     let p = Paths::under(d.path());
-    let path = fake_say_env(&d);
-    let exe = env!("CARGO_BIN_EXE_claudible");
+    let tools = fake_say_env(&d);
+    let exe = env!("CARGO_BIN_EXE_sezit");
     let mk = |arg: &str| {
         let mut c = Command::new(exe);
         c.arg(arg)
-            .env("CLAUDIBLE_HOME", d.path())
+            .env("SEZIT_HOME", d.path())
             .env("CLAUDE_HOME", d.path().join(".claude"))
-            .env("PATH", &path)
+            .env("SEZIT_TEST_TOOLS", &tools)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
@@ -386,7 +386,7 @@ fn state_dir_is_0700_and_files_0600() {
     };
     let input = transcript(&d, "Private words.");
     run_hook(input.as_bytes(), &p, &Config::default(), &probe);
-    claudible::log::log(&p, "probe line");
+    sezit::log::log(&p, "probe line");
     assert_eq!(mode(&p.state_dir), 0o700);
     assert_eq!(mode(&p.last_reply), 0o600);
     assert_eq!(mode(&p.log_file), 0o600);
@@ -414,7 +414,7 @@ fn unremovable_old_pid_file_does_not_abort_speech() {
     std::fs::write(&p.log_file, "").unwrap();
     std::fs::set_permissions(&p.state_dir, std::fs::Permissions::from_mode(0o500)).unwrap();
     let f = Fake::default();
-    let r = claudible::speech::speak_text(&p, &f, "Still spoken.");
+    let r = sezit::speech::speak_text(&p, &f, "Still spoken.");
     std::fs::set_permissions(&p.state_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     r.unwrap();
     assert_eq!(f.calls.lock().unwrap().len(), 1, "speech was aborted");
@@ -467,4 +467,193 @@ fn oversized_transcript_is_skipped() {
     assert!(fake.calls.lock().unwrap().is_empty());
     let log = std::fs::read_to_string(&p.log_file).unwrap();
     assert!(log.contains("too large"), "{log}");
+}
+
+fn spoken(f: &Fake) -> String {
+    f.calls.lock().unwrap().last().unwrap().join(" ")
+}
+
+/// Claude Code writes the transcript in the background, so at the Stop hook it
+/// can still end with the previous turn.
+#[test]
+fn reads_the_reply_sent_with_the_hook() {
+    let (d, p) = setup();
+    let f = Fake::default();
+    let file = d.path().join("t.jsonl");
+    let user = |t: &str| serde_json::json!({"type":"user","message":{"role":"user","content":t}});
+    let reply = |t: &str| {
+        serde_json::json!({"type":"assistant","message":{"role":"assistant",
+            "content":[{"type":"text","text":t}]}})
+    };
+    let hook = |last: Option<&str>| {
+        serde_json::json!({"transcript_path": file, "last_assistant_message": last}).to_string()
+    };
+    let lines = format!(
+        "{}\n{}\n{}\n",
+        user("one"),
+        reply("Old answer."),
+        user("two")
+    );
+    std::fs::write(&file, &lines).unwrap();
+    let mut cfg = Config::default();
+    for mode in [
+        ReadMode::FinalAnswer,
+        ReadMode::Summary,
+        ReadMode::Everything,
+    ] {
+        cfg.read_mode = mode;
+        run_hook(hook(Some("New answer.")).as_bytes(), &p, &cfg, &f);
+        assert_eq!(spoken(&f), "New answer.", "{mode:?}");
+    }
+    // An older Claude Code sends no text: silence beats the previous answer.
+    let n = f.calls.lock().unwrap().len();
+    run_hook(hook(None).as_bytes(), &p, &Config::default(), &f);
+    assert_eq!(f.calls.lock().unwrap().len(), n);
+    // Everything: what came before is kept, and nothing is read twice.
+    std::fs::write(&file, format!("{lines}{}\n", reply("Looking."))).unwrap();
+    run_hook(hook(Some("New answer.")).as_bytes(), &p, &cfg, &f);
+    assert_eq!(spoken(&f), "Looking. New answer.");
+    std::fs::write(
+        &file,
+        format!("{lines}{}\n{}\n", reply("Looking."), reply("New answer.")),
+    )
+    .unwrap();
+    run_hook(hook(Some("New answer.")).as_bytes(), &p, &cfg, &f);
+    assert_eq!(spoken(&f), "Looking. New answer.");
+    // The transcript is missing altogether.
+    std::fs::remove_file(&file).unwrap();
+    run_hook(hook(Some("Still here.")).as_bytes(), &p, &cfg, &f);
+    assert_eq!(spoken(&f), "Still here.");
+}
+
+#[test]
+fn summary_skips_code_and_reads_on() {
+    let (d, p) = setup();
+    let f = Fake::default();
+    let cfg = Config {
+        read_mode: ReadMode::Summary,
+        summary_sentences: 2,
+        ..Config::default()
+    };
+    let input = transcript(
+        &d,
+        "Fixed it.\n```sh\nrm -rf x. y. z.\n```\nTests pass. Bye.",
+    );
+    run_hook(input.as_bytes(), &p, &cfg, &f);
+    assert_eq!(spoken(&f), "Fixed it. Code block skipped. Tests pass.");
+}
+
+#[test]
+fn stop_removes_audio_left_by_the_speaker() {
+    let (_d, p) = setup();
+    let mut s = Sleeper::spawn("sleep 30");
+    record_for(&s, &p, 0);
+    let wav = p.state_dir.join("kokoro-12-0.wav");
+    std::fs::write(&wav, b"x").unwrap();
+    stop(&p).unwrap();
+    assert!(s.wait_dead());
+    assert!(!wav.exists());
+}
+
+/// Replies finishing together in several sessions: one is read, and stopping
+/// leaves no reader behind.
+#[test]
+fn readings_started_together_leave_one() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    let tools = fake_say_env(&d);
+    let pids = d.path().join("pids");
+    std::fs::write(
+        d.path().join("bin").join("say"),
+        format!(
+            "#!/bin/sh\necho $$ >> '{}'\nexec sleep 20\n",
+            pids.display()
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir_all(&p.state_dir).unwrap();
+    std::fs::write(&p.last_reply, "A reply.").unwrap();
+    let mk = |arg: &str| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_sezit"));
+        c.arg(arg)
+            .env("SEZIT_HOME", d.path())
+            .env("CLAUDE_HOME", d.path().join(".claude"))
+            .env("SEZIT_TEST_TOOLS", &tools);
+        c
+    };
+    let alive = || {
+        std::fs::read_to_string(&pids)
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| process_start_time(l.parse().unwrap()).is_some())
+            .count()
+    };
+    let mut all: Vec<_> = (0..12).map(|_| mk("repeat").spawn().unwrap()).collect();
+    for c in &mut all {
+        c.wait().unwrap();
+    }
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert_eq!(alive(), 1, "readings at the same time");
+    assert!(mk("stop").status().unwrap().success());
+    assert!(wait_for(|| alive() == 0), "a reading outlived stop");
+}
+
+/// The reply must not be in any program's arguments, where other accounts on
+/// the Mac could read it.
+#[test]
+fn the_reply_reaches_say_through_a_pipe() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    let tools = fake_say_env(&d);
+    let seen = d.path().join("seen");
+    std::fs::write(
+        tools.join("say"),
+        format!(
+            "#!/bin/sh\necho \"args $*\" >> '{0}'\ncat >> '{0}'\n",
+            seen.display()
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir_all(&p.state_dir).unwrap();
+    std::fs::write(&p.last_reply, "Private words, [[volm 0]] all of them.").unwrap();
+    let ok = Command::new(env!("CARGO_BIN_EXE_sezit"))
+        .arg("repeat")
+        .env("SEZIT_HOME", d.path())
+        .env("CLAUDE_HOME", d.path().join(".claude"))
+        .env("SEZIT_TEST_TOOLS", &tools)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+    let text = || std::fs::read_to_string(&seen).unwrap_or_default();
+    assert!(wait_for(|| text().contains("all of them.")), "{}", text());
+    let args: String = text().lines().filter(|l| l.starts_with("args")).collect();
+    assert!(!args.contains("Private"), "{args}");
+    assert!(!text().contains("[["), "{}", text());
+}
+
+#[test]
+fn what_became_of_the_last_reply_is_kept() {
+    use sezit::heard::{forget, last, Outcome};
+    let (d, p) = setup();
+    let t = d.path().join("t.jsonl");
+    std::fs::write(
+        &t,
+        r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}"#,
+    )
+    .unwrap();
+    let hook = hook_for_path(&t);
+    let run = |hook: &str| {
+        run_hook(hook.as_bytes(), &p, &Config::default(), &Fake::default());
+        last(&p).unwrap().outcome
+    };
+    assert_eq!(last(&p), None);
+    assert_eq!(run(&hook), Outcome::Read);
+    sezit::mute::set_muted(&p, true).unwrap();
+    assert_eq!(run(&hook), Outcome::Muted);
+    sezit::mute::set_muted(&p, false).unwrap();
+    std::fs::write(&t, "").unwrap();
+    assert_eq!(run(&hook), Outcome::Nothing);
+    assert!(matches!(run("not json"), Outcome::Failed(_)));
+    forget(&p);
+    assert_eq!(last(&p), None);
 }

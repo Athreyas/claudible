@@ -10,12 +10,16 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   TARGET: aarch64-apple-darwin
+  # The Mac app's identifier. macOS knows the app by it, so it never changes.
+  APP_ID: me.monk97.sezit
 
 jobs:
   release:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Rust toolchain
         run: |
@@ -30,7 +34,6 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
           key: cargo-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
 
       - name: Check the tag matches Cargo.toml
@@ -77,13 +80,13 @@ jobs:
           P12: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
           P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
-          keychain="$RUNNER_TEMP/claudible-build.keychain-db"
+          keychain="$RUNNER_TEMP/sezit-build.keychain-db"
           keychain_password="$(uuidgen)"
           echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security create-keychain -p "$keychain_password" "$keychain"
           security set-keychain-settings -lut 3600 "$keychain"
           security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -T /usr/bin/codesign -t cert -f pkcs12 -k "$keychain"
           security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" login.keychain
           rm -f "$RUNNER_TEMP/cert.p12"
@@ -93,16 +96,16 @@ jobs:
         env:
           IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
-          codesign --force --options runtime --timestamp --sign "$IDENTITY" "target/$TARGET/release/claudible"
-          codesign --verify --strict --verbose=2 "target/$TARGET/release/claudible"
+          codesign --force --options runtime --timestamp --sign "$IDENTITY" "target/$TARGET/release/sezit"
+          codesign --verify --strict --verbose=2 "target/$TARGET/release/sezit"
 
       - name: Package
         run: |
-          name="claudible-${VERSION}-${TARGET}"
+          name="sezit-${VERSION}-${TARGET}"
           mkdir -p dist
-          # Flat layout (no wrapping directory) so Homebrew finds ./claudible.
-          cp "target/$TARGET/release/claudible" LICENSE-MIT LICENSE-APACHE README.md dist/
-          tar -C dist -czf "$name.tar.gz" claudible LICENSE-MIT LICENSE-APACHE README.md
+          # Flat layout (no wrapping directory) so Homebrew finds ./sezit.
+          cp "target/$TARGET/release/sezit" LICENSE-MIT LICENSE-APACHE README.md dist/
+          tar -C dist -czf "$name.tar.gz" sezit LICENSE-MIT LICENSE-APACHE README.md
           shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
           cat "$name.tar.gz.sha256"
           echo "ASSET=$name.tar.gz" >> "$GITHUB_ENV"
@@ -116,24 +119,46 @@ jobs:
           NOTARY_TEAM: ${{ secrets.APPLE_TEAM_ID }}
           NOTARY_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
-          ditto -c -k --keepParent "target/$TARGET/release/claudible" "$RUNNER_TEMP/claudible-notarize.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/claudible-notarize.zip" \
+          ditto -c -k --keepParent "target/$TARGET/release/sezit" "$RUNNER_TEMP/sezit-notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/sezit-notarize.zip" \
             --apple-id "$NOTARY_ID" --team-id "$NOTARY_TEAM" --password "$NOTARY_PASSWORD" --wait
+
+      # Only with every secret set: an app that Gatekeeper stops helps nobody.
+      # espeak-ng's source goes out beside the app, as its licence asks.
+      - name: Mac app
+        if: ${{ env.HAS_APPLE_NOTARY == 'true' }}
+        env:
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          NOTARY_ID: ${{ secrets.APPLE_ID }}
+          NOTARY_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          set -o pipefail
+          packaging/espeak-ng.sh target/espeak-ng
+          ESPEAK_NG=target/espeak-ng/ship packaging/app.sh --dmg | tee "$RUNNER_TEMP/app.log"
+          made="$(sed -n 's/^Made //p' "$RUNNER_TEMP/app.log")"
+          xcrun notarytool submit "$made" \
+            --apple-id "$NOTARY_ID" --team-id "$NOTARY_TEAM" --password "$NOTARY_PASSWORD" --wait
+          xcrun stapler staple "$made"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$made"
+          mkdir app
+          cp "$made" target/espeak-ng/espeak-ng-*-source.tar.gz app/
+          (cd app && for f in *; do shasum -a 256 "$f" > "$f.sha256"; done)
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           PRE=""
-          NOTES="See CHANGELOG.md. Apple Silicon Macs only. Install with Homebrew or download the tarball."
+          NOTES="See CHANGELOG.md. Apple Silicon Macs only. Install with: cargo install sezit"
           case "$GITHUB_REF_NAME" in
             *-*)
               PRE="--prerelease"
-              NOTES="See CHANGELOG.md. Apple Silicon Macs only. Release candidate. Install with \`cargo install claudible --version $VERSION\` or download the tarball (unsigned unless the maintainer configured signing)."
+              NOTES="See CHANGELOG.md. Apple Silicon Macs only. Release candidate. Install with \`cargo install sezit --version $VERSION\` or download the tarball (unsigned unless the maintainer configured signing)."
               ;;
           esac
           gh release create "$GITHUB_REF_NAME" $PRE \
-            "$ASSET" "$ASSET.sha256" \
-            --title "claudible $VERSION" \
+            "$ASSET" "$ASSET.sha256" $(ls app/* 2>/dev/null) \
+            --title "sezit $VERSION" \
             --notes "$NOTES" \
             --verify-tag
