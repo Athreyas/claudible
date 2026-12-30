@@ -111,7 +111,7 @@ pub fn health(s: &MenuState) -> Offer {
 }
 
 /// A natural voice is chosen, but something it needs is missing.
-fn stand_in(s: &MenuState) -> bool {
+pub fn stand_in(s: &MenuState) -> bool {
     s.engine == EngineKind::Kokoro && (s.espeak_missing || !s.model_installed)
 }
 
@@ -184,7 +184,7 @@ pub fn connection(s: &MenuState, when: impl Fn(u64) -> String) -> (&'static str,
                     connect(
                         match &h.outcome {
                             Outcome::Read if stand_in(s) => {
-                                format!("Last reply read aloud: {at}. In the Mac's own voice, because the natural one isn't ready. See Voice.")
+                                format!("Last reply read aloud: {at}, in the Mac's own voice.")
                             }
                             Outcome::Read => format!("Last reply read aloud: {at}."),
                             Outcome::Muted => format!("The last reply came while muted: {at}."),
@@ -344,7 +344,7 @@ mod tests {
         s.engine = EngineKind::Kokoro;
         s.model_installed = true;
         s.espeak_missing = true;
-        assert!(say(&s).1.contains("See Voice"));
+        assert!(say(&s).1.contains("own voice"));
         s.espeak_missing = false;
         assert_eq!(say(&s).1, "Last reply read aloud: at 7.");
         s.muted = true;

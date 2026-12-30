@@ -88,9 +88,16 @@ if [ -n "${ESPEAK_NG:-}" ]; then sign "$app/Contents/Helpers/espeak-ng"; fi
 sign "$app"
 codesign --verify --strict --deep "$app"
 echo "Built $app"
-if [ -z "${ESPEAK_NG:-}" ]; then
-	echo "espeak-ng isn't inside this app. The natural voices need it from Homebrew (brew install espeak-ng);"
-	echo "until then, the Mac's own voice reads. CONTRIBUTING.md says how to put it inside."
+# Only the natural voices need espeak-ng, and the app says so too.
+if [ -z "${ESPEAK_NG:-}" ] && ! PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" command -v espeak-ng >/dev/null; then
+	echo "The natural voices need espeak-ng, which isn't on this Mac. Until it is, the Mac's own voice reads."
+	brew="$(PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" command -v brew || true)"
+	answer=n
+	if [ -n "$brew" ] && [ -t 0 ]; then read -r -p "Install it with Homebrew now? [Y/n] " answer; fi
+	case "$answer" in
+	"" | [Yy]*) "$brew" install espeak-ng || echo "That didn't work. The app offers it again under General." ;;
+	*) echo "To add it later: brew install espeak-ng" ;;
+	esac
 fi
 
 case "${1:-}" in
