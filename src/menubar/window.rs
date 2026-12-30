@@ -556,6 +556,15 @@ impl Ui {
         l
     }
 
+    /// A titled group of rows, set apart from what is above it.
+    fn section(&self, pane: &NSStackView, title: &str, rows: &[&NSView]) {
+        if let Some(above) = pane.arrangedSubviews().lastObject() {
+            pane.setCustomSpacing_afterView(20.0, &above);
+        }
+        pane.addArrangedSubview(&self.heading(title));
+        pane.addArrangedSubview(&self.rows(rows));
+    }
+
     /// A few choices side by side; `pick` says which one is on.
     fn choices(
         &self,
@@ -864,19 +873,22 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         |_| Action::ToggleLoginItem,
     )]));
 
-    pane.addArrangedSubview(&ui.heading("Claude Code"));
     let (title, note) = (ui.label(""), ui.note(""));
     let connect = ui.button("Connect");
     let send = ui.send.clone();
     ui.on(&connect, move |_| send(Action::Connect));
     let (check_note, check) = (ui.note(""), ui.button("Check Now"));
-    pane.addArrangedSubview(&ui.rows(&[
-        &*ui.row(&ui.titled(&title, &note), Some(&connect)),
-        &*ui.row(
-            &ui.titled(&ui.label("Health check"), &check_note),
-            Some(&check),
-        ),
-    ]));
+    ui.section(
+        &pane,
+        "Claude Code",
+        &[
+            &*ui.row(&ui.titled(&title, &note), Some(&connect)),
+            &*ui.row(
+                &ui.titled(&ui.label("Health check"), &check_note),
+                Some(&check),
+            ),
+        ],
+    );
     ui.show(move |s| {
         let (state, why, button) = panes::connection(s);
         title.setStringValue(&NSString::from_str(state));
@@ -895,7 +907,6 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         });
     });
 
-    pane.addArrangedSubview(&ui.heading("Remove"));
     let remove = ui.button("Uninstall\u{2026}");
     let (send, mtm) = (ui.send.clone(), ui.mtm);
     ui.on(&remove, move |_| {
@@ -903,13 +914,17 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
             send(Action::Uninstall);
         }
     });
-    pane.addArrangedSubview(&ui.rows(&[&*ui.row(
-        &ui.titled(
-            &ui.label("Disconnect and remove settings"),
-            &ui.note("Your other Claude Code settings are left alone."),
-        ),
-        Some(&remove),
-    )]));
+    ui.section(
+        &pane,
+        "Remove",
+        &[&*ui.row(
+            &ui.titled(
+                &ui.label("Disconnect and remove settings"),
+                &ui.note("Your other Claude Code settings are left alone."),
+            ),
+            Some(&remove),
+        )],
+    );
     pane
 }
 
@@ -921,6 +936,11 @@ fn confirm_uninstall(mtm: MainThreadMarker) -> bool {
     }
     let alert = NSAlert::new(mtm);
     alert.setAlertStyle(NSAlertStyle::Warning);
+    // Without an app bundle, macOS would show a plain folder here.
+    if let Some(icon) = NSImage::imageNamed(&NSString::from_str("NSCaution")) {
+        // SAFETY: the image is alive; `nil` is the only value to avoid.
+        unsafe { alert.setIcon(Some(&icon)) };
+    }
     alert.setMessageText(&NSString::from_str(&format!("Uninstall {TITLE}?")));
     alert.setInformativeText(&NSString::from_str(&text));
     let yes = alert.addButtonWithTitle(&NSString::from_str("Uninstall"));
@@ -999,7 +1019,6 @@ fn reading_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         ),
     ]));
 
-    pane.addArrangedSubview(&ui.heading("Transcripts"));
     let place = ui.note("");
     let choose = ui.button("Choose\u{2026}");
     let dir: Rc<RefCell<PathBuf>> = Rc::default();
@@ -1010,15 +1029,19 @@ fn reading_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
             send(Action::Set("archive_dir", chosen));
         }
     });
-    pane.addArrangedSubview(&ui.rows(&[
-        &*ui.switch(
-            "Save each conversation as a file",
-            "Transcripts can contain code and secrets. They stay on this Mac.",
-            |s| s.archive_enabled,
-            |_| Action::ToggleArchive,
-        ),
-        &*ui.row(&ui.titled(&ui.label("Folder"), &place), Some(&choose)),
-    ]));
+    ui.section(
+        &pane,
+        "Transcripts",
+        &[
+            &*ui.switch(
+                "Save each conversation as a file",
+                "Transcripts can contain code and secrets. They stay on this Mac.",
+                |s| s.archive_enabled,
+                |_| Action::ToggleArchive,
+            ),
+            &*ui.row(&ui.titled(&ui.label("Folder"), &place), Some(&choose)),
+        ],
+    );
     let home = ui.home.clone();
     ui.show(move |s| {
         place.setStringValue(&NSString::from_str(&panes::folder(&s.archive_dir, &home)));
