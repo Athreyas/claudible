@@ -975,11 +975,12 @@ fn reading_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         step.setIntegerValue(NSInteger::from(s.summary_sentences));
         step.setEnabled(on);
         count.setStringValue(&NSString::from_str(&panes::sentences(s.summary_sentences)));
-        count.setTextColor(Some(&if on {
+        let ink = if on {
             NSColor::labelColor()
         } else {
             NSColor::disabledControlTextColor()
-        }));
+        };
+        count.setTextColor(Some(&ink));
     });
     pane.addArrangedSubview(&ui.rows(&[
         &*ui.row(&ui.label("Read aloud"), Some(&mode)),

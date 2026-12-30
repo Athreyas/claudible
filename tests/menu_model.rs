@@ -403,3 +403,11 @@ fn espeak_row_when_kokoro_ready_but_espeak_missing() {
             .enabled
     );
 }
+
+#[test]
+fn settings_opens_with_the_usual_keys() {
+    let m = build(&state());
+    let e = m.entry("Settings\u{2026}").unwrap();
+    assert_eq!(e.action, Action::Settings);
+    assert_eq!(e.shortcut.as_deref(), Some("cmd+,"));
+}
