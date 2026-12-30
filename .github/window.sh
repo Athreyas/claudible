@@ -50,7 +50,7 @@ if [ "$1" = real ]; then
   press "Uninstall…" 0 1.5; press Uninstall 0 4; echo "export CLAUDE_CONFIG_DIR=$HOME/claude-of-my-own" | tee -a ~/.zshrc >> ~/.bash_profile; echo "shell $SHELL, account $(dscl . -read ~ UserShell)"; for z in /bin/zsh /bin/bash; do time $z -l -i -c "printf '%s' \"[\$CLAUDE_CONFIG_DIR]\"" </dev/null; echo; done; mkdir -p ~/claude-of-my-own; cp ~/.claude.json ~/claude-of-my-own/
   sudo launchctl asuser $(id -u) sudo -u "$USER" env -i HOME="$HOME" open "$A"; w 10 sees "Welcome to"; full own-folder; press Connect 0 2; t "connects the folder my shell names" grep -q "$X speak" ~/claude-of-my-own/settings.json
   export CLAUDE_CONFIG_DIR=$HOME/claude-of-my-own; ask; by "a folder of my own: a reply"; "$X" doctor
-  cat ~/.local/state/sezit/sezit.log; exit 0; fi
+  sleep 15; cat ~/.local/state/sezit/sezit.log; exit 0; fi
   time cargo install claudible --version 0.1.0-rc.4 --locked >/dev/null 2>&1; ~/.cargo/bin/claudible setup </dev/null 2>&1 | tail -4; (~/.cargo/bin/claudible menubar >/dev/null 2>&1 &); sleep 2
   ask; cat "$T/said"; by "the old Claudible reads a reply"
   live; touch "$T/go"; by "and in an open session"
@@ -59,7 +59,7 @@ if [ "$1" = real ]; then
   has "Use This Copy" && press "Use This Copy" 0 2; has "Move Over" && press "Move Over" 0 3; has "Connect" && press Connect 0 2; grep '"command"' ~/.claude/settings.json; t "says connected" sees "Connected"
   ask; by "app connected: a reply in a new session"; touch "$T/go"; by "app connected: a reply in the open session"
   "$X" config set archive_enabled true; "$X" config get archive_dir; ask; by "with transcripts saved"; ls -R ~/Documents | tail -4; "$X" config set archive_enabled false
-  "$X" config set engine kokoro; ask; by "natural voice chosen but not there"; "$X" config set engine say
+  "$X" config set engine kokoro; ask; by "natural voice chosen but not there"; t "says the Mac voice stands in" sees "own voice"; full stand-in; "$X" config set engine say
   for m in everything summary; do "$X" config set read_mode $m; ask; by "reading: $m"; done; "$X" config set read_mode final-answer
   "$X" doctor; "$X" mute; ask; w 4 say_ && no "muted is silent" || ok "muted is silent"; full muted; press Unmute 0 2; t "Unmute works" gone test -e ~/.config/sezit/muted; t "says it came while muted" sees "came while muted"
   ask; by "and reads again"; t "says it was read" sees "Last reply read aloud"; full read

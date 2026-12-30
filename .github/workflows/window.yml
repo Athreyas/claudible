@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, xcode-27]
-        part: [real folder]
+        os: [macos-26]
+        part: [real app, panes]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
