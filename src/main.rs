@@ -453,12 +453,21 @@ fn report(r: claudible::Result<()>) {
     }
 }
 
+/// `claudible` on its own: the help, and where to start if it isn't set up.
+fn welcome(paths: &Paths) {
+    use clap::CommandFactory;
+    let _ = Cli::command().print_help();
+    if !paths.config_file.exists() {
+        println!("\nNew here? Run `claudible setup` to connect Claudible to Claude Code.");
+    }
+}
+
 fn main() {
     claudible::prompt::apply_color_preference();
     let cli = Cli::parse();
     let paths = Paths::from_env();
     match cli.command {
-        None => {}
+        None => welcome(&paths),
         Some(Cmd::Speak) => speak(),
         Some(Cmd::Stop) => {
             if let Err(e) = stop(&paths) {

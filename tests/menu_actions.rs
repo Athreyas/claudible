@@ -97,34 +97,41 @@ fn apply_set_speed_persists_config() {
     assert_eq!(c.read_mode, ReadMode::Summary);
     assert!(!c.code_notice);
     assert_eq!(c.speed, Speed::Faster);
-    r.apply(Action::SetVoice("Daniel".into())).unwrap();
+    r.apply(Action::SetVoice(EngineKind::Say, "Daniel".into()))
+        .unwrap();
     assert_eq!(Config::load(&r.p).unwrap().voice.as_deref(), Some("Daniel"));
-    r.apply(Action::SetVoice("System default".into())).unwrap();
+    r.apply(Action::SetVoice(EngineKind::Say, "System Default".into()))
+        .unwrap();
     assert_eq!(Config::load(&r.p).unwrap().voice, None);
 }
 
 #[test]
-fn apply_set_engine_kokoro_without_model_selects_it_and_downloads() {
-    let _g = DOWNLOAD_TESTS.lock().unwrap_or_else(|p| p.into_inner());
+fn choosing_a_voice_switches_to_its_engine() {
     let r = Rig::new();
-    // Never greyed out or refused: Kokoro is selected and the download starts.
-    assert_eq!(
-        r.apply(Action::SetEngine(EngineKind::Kokoro)).unwrap(),
-        Outcome::DownloadFinished
-    );
-    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Kokoro);
-    assert_eq!(r.inst.calls.get(), 1);
-    r.apply(Action::SetEngine(EngineKind::Say)).unwrap();
-    install_fake_model(&r.p);
-    r.apply(Action::SetEngine(EngineKind::Kokoro)).unwrap();
-    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Kokoro);
-    // With Kokoro active, SetVoice changes the Kokoro voice, not the say voice.
-    r.apply(Action::SetVoice("am_adam".into())).unwrap();
+    r.apply(Action::SetVoice(EngineKind::Kokoro, "am_adam".into()))
+        .unwrap();
     let c = Config::load(&r.p).unwrap();
+    assert_eq!(c.engine, EngineKind::Kokoro);
     assert_eq!(c.kokoro_voice, "am_adam");
-    assert_eq!(c.voice, None);
-    r.apply(Action::SetEngine(EngineKind::Say)).unwrap();
-    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Say);
+    assert_eq!(c.voice, None, "the system voice is left alone");
+    r.apply(Action::SetVoice(EngineKind::Say, "Daniel".into()))
+        .unwrap();
+    let c = Config::load(&r.p).unwrap();
+    assert_eq!(c.engine, EngineKind::Say);
+    assert_eq!(c.voice.as_deref(), Some("Daniel"));
+    assert_eq!(c.kokoro_voice, "am_adam", "remembered for next time");
+}
+
+#[test]
+fn download_switches_to_kokoro_only_once_the_voices_are_there() {
+    let _g = DOWNLOAD_TESTS.lock().unwrap_or_else(|p| p.into_inner());
+    let f = Rig::with(FakeInstaller::failing());
+    f.apply(Action::DownloadKokoro).unwrap();
+    assert_eq!(Config::load(&f.p).unwrap().engine, EngineKind::Say);
+    let r = Rig::new();
+    install_fake_model(&r.p);
+    r.apply(Action::DownloadKokoro).unwrap();
+    assert_eq!(Config::load(&r.p).unwrap().engine, EngineKind::Kokoro);
 }
 
 #[test]
@@ -235,12 +242,10 @@ fn errors_surface_as_notification_text_log_and_menu_status() {
 }
 
 #[test]
-fn apply_about_and_doctor_notify() {
+fn apply_doctor_notifies() {
     let r = Rig::new();
-    r.apply(Action::About).unwrap();
-    assert!(r.no.bodies()[0].contains(&format!("claudible {}", env!("CARGO_PKG_VERSION"))));
     r.apply(Action::RunDoctor).unwrap();
-    assert!(r.no.bodies().len() == 2);
+    assert_eq!(r.no.bodies().len(), 1);
     assert_eq!(r.apply(Action::Quit).unwrap(), Outcome::Quit);
 }
 
@@ -340,8 +345,8 @@ fn concurrent_config_updates_do_not_lose_changes() {
             let acts: Vec<Action> = vec![
                 Action::SetSpeed(Speed::Faster),
                 Action::SetReadMode(ReadMode::Summary),
-                Action::SetVoice("Daniel".into()),
-                Action::SetEngine(EngineKind::Say),
+                Action::SetVoice(EngineKind::Say, "Daniel".into()),
+                Action::ToggleArchive,
             ];
             for a in acts {
                 sc.spawn(move || {

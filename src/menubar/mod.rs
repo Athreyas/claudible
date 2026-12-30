@@ -2,6 +2,7 @@
 //! `tao`; everything it shows comes from the pure `model` and everything it
 //! does goes through `actions`.
 pub mod actions;
+pub mod icon;
 pub mod lock;
 pub mod model;
 pub mod voices;
@@ -16,7 +17,7 @@ use crate::{ClaudibleError, Result};
 use actions::{Action, ActionCtx, RealSpawner};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
-use model::{build, Item, MenuModel, MenuState};
+use model::{build, same_shape, Item, MenuModel, MenuState};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -27,9 +28,10 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
 use tray_icon::menu::accelerator::Accelerator;
 use tray_icon::menu::{
-    CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
+    AboutMetadata, CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem,
+    PredefinedMenuItem, Submenu,
 };
-use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use voices::VoiceCache;
 
 const POLL: Duration = Duration::from_secs(1);
@@ -37,9 +39,8 @@ const SELFTEST_RUN: Duration = Duration::from_secs(2);
 
 /// Events forwarded into the tao loop.
 enum Ev {
-    Tray(TrayIconEvent),
     Menu(MenuEvent),
-    /// New state; `force` rebuilds even if equal (after a click, so check
+    /// New state; `force` refreshes even if equal (after a click, so check
     /// marks that macOS toggled itself are put back).
     State(Box<MenuState>, bool),
     /// A global shortcut was pressed (hotkey id).
@@ -55,45 +56,147 @@ fn load_state(paths: &Paths, cache: &Cache) -> MenuState {
     MenuState::load_cached(paths, &mut c)
 }
 
-fn make_item(item: &Item, ids: &mut HashMap<MenuId, Action>) -> Box<dyn IsMenuItem> {
-    match item {
-        Item::Separator => Box::new(PredefinedMenuItem::separator()),
-        Item::Entry(e) => {
-            // Shown beside the label; the global hotkey does the real work.
-            let accel = e
-                .shortcut
-                .as_deref()
-                .and_then(|s| s.parse::<Accelerator>().ok());
-            let (id, boxed): (MenuId, Box<dyn IsMenuItem>) = match e.checked {
-                Some(c) => {
-                    let i = CheckMenuItem::new(&e.label, e.enabled, c, accel);
-                    (i.id().clone(), Box::new(i))
+/// The live counterpart of one `Item`.
+enum Row {
+    Plain(MenuItem),
+    Check(CheckMenuItem),
+    Submenu(Submenu, Vec<Row>),
+    /// Never changes: separators, headers, About.
+    Fixed(PredefinedMenuItem),
+}
+
+impl Row {
+    fn new(item: &Item) -> Row {
+        match item {
+            Item::Separator => Row::Fixed(PredefinedMenuItem::separator()),
+            Item::Header(label) => Row::Fixed(PredefinedMenuItem::section_header(label)),
+            Item::About(label) => Row::Fixed(PredefinedMenuItem::about(Some(label), Some(about()))),
+            Item::Entry(e) => {
+                // Shown beside the label; the global hotkey does the real work.
+                let accel = e
+                    .shortcut
+                    .as_deref()
+                    .and_then(|s| s.parse::<Accelerator>().ok());
+                match e.checked {
+                    Some(c) => Row::Check(CheckMenuItem::new(&e.label, e.enabled, c, accel)),
+                    None => Row::Plain(MenuItem::new(&e.label, e.enabled, accel)),
                 }
-                None => {
-                    let i = MenuItem::new(&e.label, e.enabled, accel);
-                    (i.id().clone(), Box::new(i))
-                }
-            };
-            ids.insert(id, e.action.clone());
-            boxed
-        }
-        Item::Submenu { label, items } => {
-            let sub = Submenu::new(label, true);
-            for child in items {
-                let _ = sub.append(make_item(child, ids).as_ref());
             }
-            Box::new(sub)
+            Item::Submenu { label, items } => {
+                let sub = Submenu::new(label, true);
+                let rows: Vec<Row> = items.iter().map(Row::new).collect();
+                for r in &rows {
+                    let _ = sub.append(r.item());
+                }
+                Row::Submenu(sub, rows)
+            }
+        }
+    }
+
+    fn item(&self) -> &dyn IsMenuItem {
+        match self {
+            Row::Plain(i) => i,
+            Row::Check(i) => i,
+            Row::Submenu(i, _) => i,
+            Row::Fixed(i) => i,
+        }
+    }
+
+    /// Show `item`, which has the same shape as the one this row was built
+    /// for, and note what a click on it does.
+    fn update(&self, item: &Item, ids: &mut HashMap<MenuId, Action>) {
+        match (self, item) {
+            (Row::Plain(i), Item::Entry(e)) => {
+                i.set_text(&e.label);
+                i.set_enabled(e.enabled);
+                ids.insert(i.id().clone(), e.action.clone());
+            }
+            (Row::Check(i), Item::Entry(e)) => {
+                i.set_text(&e.label);
+                i.set_enabled(e.enabled);
+                i.set_checked(e.checked == Some(true));
+                ids.insert(i.id().clone(), e.action.clone());
+            }
+            (Row::Submenu(_, rows), Item::Submenu { items, .. }) => {
+                for (r, i) in rows.iter().zip(items) {
+                    r.update(i, ids);
+                }
+            }
+            _ => {}
         }
     }
 }
 
-fn make_menu(model: &MenuModel) -> (Menu, HashMap<MenuId, Action>) {
-    let mut ids = HashMap::new();
-    let menu = Menu::new();
-    for item in &model.items {
-        let _ = menu.append(make_item(item, &mut ids).as_ref());
+fn about() -> AboutMetadata {
+    AboutMetadata {
+        name: Some("Claudible".to_string()),
+        version: Some(env!("CARGO_PKG_VERSION").to_string()),
+        copyright: Some("Copyright \u{a9} 2026 Athreyas Yelishetti".to_string()),
+        credits: Some("Reads Claude Code\u{2019}s replies aloud.".to_string()),
+        icon: tray_icon::menu::Icon::from_rgba(
+            icon::about_rgba(),
+            icon::ABOUT_SIZE,
+            icon::ABOUT_SIZE,
+        )
+        .ok(),
+        ..AboutMetadata::default()
     }
-    (menu, ids)
+}
+
+/// The menu as last shown, with what a click on each item does.
+struct LiveMenu {
+    rows: Vec<Row>,
+    items: Vec<Item>,
+    ids: HashMap<MenuId, Action>,
+}
+
+impl LiveMenu {
+    fn new(items: &[Item]) -> (Menu, LiveMenu) {
+        let rows: Vec<Row> = items.iter().map(Row::new).collect();
+        let menu = Menu::new();
+        for r in &rows {
+            let _ = menu.append(r.item());
+        }
+        let mut live = LiveMenu {
+            rows,
+            items: Vec::new(),
+            ids: HashMap::new(),
+        };
+        live.fill(items);
+        (menu, live)
+    }
+
+    fn fill(&mut self, items: &[Item]) {
+        self.ids.clear();
+        for (r, i) in self.rows.iter().zip(items) {
+            r.update(i, &mut self.ids);
+        }
+        self.items = items.to_vec();
+    }
+
+    /// Show `items`. Returns a new menu only when the old one can't simply be
+    /// updated, because swapping the menu closes it under the user's pointer.
+    fn show(&mut self, items: &[Item]) -> Option<Menu> {
+        if same_shape(&self.items, items) {
+            self.fill(items);
+            return None;
+        }
+        let (menu, live) = LiveMenu::new(items);
+        *self = live;
+        Some(menu)
+    }
+}
+
+/// The menu-bar icon. A template image: macOS draws it white or black to
+/// match the other icons.
+fn tray_image(muted: bool) -> Option<Icon> {
+    Icon::from_rgba_with_scale(
+        icon::template_rgba(muted),
+        icon::SIZE,
+        icon::SIZE,
+        f64::from(icon::SCALE),
+    )
+    .ok()
 }
 
 /// Run an action off the UI thread, then push a fresh state to the loop.
@@ -190,7 +293,7 @@ impl Hotkeys {
         }
         if !failed.is_empty() && !quiet {
             OsascriptNotifier.notify(
-                "claudible",
+                "Claudible",
                 &format!(
                     "Shortcut {} is in use by another app. Change it with `claudible config set shortcut_stop|shortcut_repeat|shortcut_mute <keys>`.",
                     failed.join(", ")
@@ -232,10 +335,8 @@ fn check_for_update(paths: &Paths) {
                 if let Some(v) = newer {
                     log(paths, &format!("update available: {v}"));
                     OsascriptNotifier.notify(
-                        "claudible",
-                        &format!(
-                            "claudible {v} is available. Choose Update in the menu to install it."
-                        ),
+                        "Claudible",
+                        &format!("Claudible {v} is available. Open the menu to update."),
                     );
                 }
             }
@@ -252,21 +353,35 @@ fn fatal(e: &ClaudibleError) -> ! {
     std::process::exit(1);
 }
 
+fn set_tray_image(tray: &TrayIcon, muted: bool) {
+    #[cfg(target_os = "macos")]
+    let _ = tray.set_icon_templated(tray_image(muted));
+    #[cfg(not(target_os = "macos"))]
+    let _ = tray.set_icon(tray_image(muted));
+}
+
 fn build_tray(model: &MenuModel, menu: Menu) -> Result<TrayIcon> {
-    TrayIconBuilder::new()
-        .with_title(model.title)
+    let mut tray = TrayIconBuilder::new()
         .with_tooltip(&model.tooltip)
-        .with_menu(Box::new(menu))
-        // Left click emits a click event (toggle mute); right click opens the menu.
-        .with_menu_on_left_click(false)
-        .build()
-        .map_err(|e| {
-            ClaudibleError::new(
-                "Can't create the menu-bar icon",
-                e.to_string(),
-                "Run claudible from a logged-in desktop session",
-            )
-        })
+        // Like other menu bar extras, any click opens the menu.
+        .with_menu(Box::new(menu));
+    if let Some(i) = tray_image(model.muted) {
+        #[cfg(target_os = "macos")]
+        {
+            tray = tray.with_icon_templated(i);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            tray = tray.with_icon(i);
+        }
+    }
+    tray.build().map_err(|e| {
+        ClaudibleError::new(
+            "Can't create the menu-bar icon",
+            e.to_string(),
+            "Run claudible from a logged-in desktop session",
+        )
+    })
 }
 
 /// Run the menu-bar app until Quit. With `selftest`, show the icon for about
@@ -284,10 +399,6 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
     event_loop.set_activation_policy(ActivationPolicy::Accessory); // no Dock icon
     let proxy = event_loop.create_proxy();
     {
-        let p = proxy.clone();
-        TrayIconEvent::set_event_handler(Some(move |e| {
-            let _ = p.send_event(Ev::Tray(e));
-        }));
         let p = proxy.clone();
         MenuEvent::set_event_handler(Some(Arc::new(move |e| {
             let _ = p.send_event(Ev::Menu(e));
@@ -317,7 +428,7 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
     let (paths, bin): (Paths, PathBuf) = (paths.clone(), bin.to_path_buf());
     let mut tray: Option<TrayIcon> = None;
     let mut hotkeys: Option<Hotkeys> = None;
-    let mut ids: HashMap<MenuId, Action> = HashMap::new();
+    let mut live: Option<LiveMenu> = None;
     let mut current = initial;
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
@@ -325,8 +436,8 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
             Event::NewEvents(StartCause::Init) => {
                 // The tray icon must be created on the main thread once the loop runs.
                 let model = build(&current);
-                let (menu, map) = make_menu(&model);
-                ids = map;
+                let (menu, l) = LiveMenu::new(&model.items);
+                live = Some(l);
                 match build_tray(&model, menu) {
                     Ok(t) => tray = Some(t),
                     Err(e) => fatal(&e),
@@ -337,14 +448,17 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
             }
             Event::UserEvent(Ev::State(state, force)) => {
                 if force || *state != current {
+                    let was_muted = current.muted;
                     current = *state;
                     let model = build(&current);
-                    let (menu, map) = make_menu(&model);
-                    ids = map;
-                    if let Some(t) = &tray {
-                        t.set_title(Some(model.title));
+                    if let (Some(t), Some(l)) = (&tray, &mut live) {
+                        if model.muted != was_muted {
+                            set_tray_image(t, model.muted);
+                        }
                         let _ = t.set_tooltip(Some(&model.tooltip));
-                        t.set_menu(Some(Box::new(menu)));
+                        if let Some(menu) = l.show(&model.items) {
+                            t.set_menu(Some(Box::new(menu)));
+                        }
                     }
                     if let Some(hk) = &mut hotkeys {
                         hk.apply(&current.shortcuts, &paths, selftest);
@@ -356,12 +470,7 @@ pub fn run(paths: &Paths, bin: &Path, selftest: bool) -> Result<()> {
                     dispatch(a.clone(), &paths, &bin, &proxy, &cache);
                 }
             }
-            Event::UserEvent(Ev::Tray(TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            })) => dispatch(Action::ToggleMute, &paths, &bin, &proxy, &cache),
-            Event::UserEvent(Ev::Menu(e)) => match ids.get(&e.id) {
+            Event::UserEvent(Ev::Menu(e)) => match live.as_ref().and_then(|l| l.ids.get(&e.id)) {
                 Some(Action::Quit) => *flow = ControlFlow::Exit,
                 Some(a) => dispatch(a.clone(), &paths, &bin, &proxy, &cache),
                 None => {}

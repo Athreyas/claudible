@@ -18,9 +18,10 @@ pub enum Action {
     ToggleMute,
     StopReading,
     RepeatLast,
-    SetVoice(String),
+    /// Use this voice, switching to its engine.
+    SetVoice(EngineKind, String),
     SetSpeed(Speed),
-    SetEngine(EngineKind),
+    /// Download the Kokoro voices, then switch to them.
     DownloadKokoro,
     InstallEspeak,
     Upgrade,
@@ -30,7 +31,6 @@ pub enum Action {
     TestVoice,
     ToggleLoginItem,
     RunDoctor,
-    About,
     Quit,
 }
 
@@ -48,7 +48,7 @@ pub enum Outcome {
     DownloadFinished,
     /// The download failed; the failure was already notified.
     DownloadFailed,
-    /// A notification summarising the doctor run / about was shown.
+    /// A notification with the result was shown.
     Notified,
     Quit,
 }
@@ -131,7 +131,7 @@ pub struct ActionCtx<'a> {
     pub notifier: &'a dyn Notifier,
 }
 
-const TITLE: &str = "claudible";
+const TITLE: &str = "Claudible";
 
 /// Serializes every load-modify-save of the config within this process.
 static CONFIG_LOCK: Mutex<()> = Mutex::new(());
@@ -270,8 +270,9 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             .spawner
             .spawn(&ctx.bin, &["say-test"])
             .map(|_| Outcome::Spawned),
-        Action::SetVoice(name) => update_config(paths, |c| {
-            if c.engine == EngineKind::Kokoro {
+        Action::SetVoice(engine, name) => update_config(paths, |c| {
+            c.engine = engine;
+            if engine == EngineKind::Kokoro {
                 c.kokoro_voice = name;
             } else if name == super::voices::SYSTEM_DEFAULT {
                 c.voice = None;
@@ -292,18 +293,6 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
             c.code_notice = !c.code_notice;
             Ok(())
         }),
-        Action::SetEngine(kind) => {
-            let out = update_config(paths, |c| {
-                c.engine = kind;
-                Ok(())
-            })?;
-            // Choosing Kokoro without the model starts the download; speech
-            // uses the system voice until it finishes.
-            if kind == EngineKind::Kokoro && !models::is_installed(paths) {
-                return Ok(download_kokoro(paths, ctx));
-            }
-            Ok(out)
-        }
         Action::ToggleArchive => toggle_archive(paths, ctx),
         Action::ToggleLoginItem => {
             if login_item::is_enabled(&paths.launch_agents) {
@@ -314,7 +303,18 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
                 Ok(Outcome::LoginItem(true))
             }
         }
-        Action::DownloadKokoro => Ok(download_kokoro(paths, ctx)),
+        Action::DownloadKokoro => {
+            let out = download_kokoro(paths, ctx);
+            // Only once the voices are really there, so a failed download
+            // leaves the current voice alone.
+            if models::is_installed(paths) {
+                update_config(paths, |c| {
+                    c.engine = EngineKind::Kokoro;
+                    Ok(())
+                })?;
+            }
+            Ok(out)
+        }
         Action::InstallEspeak => {
             put(&ESPEAK_JOB, JobStatus::Running);
             ctx.notifier.notify(
@@ -354,11 +354,6 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
         }
         Action::RunDoctor => {
             ctx.notifier.notify(TITLE, &doctor_summary(paths));
-            Ok(Outcome::Notified)
-        }
-        Action::About => {
-            ctx.notifier
-                .notify(TITLE, &format!("claudible {}", env!("CARGO_PKG_VERSION")));
             Ok(Outcome::Notified)
         }
         Action::Quit => Ok(Outcome::Quit),
@@ -452,7 +447,7 @@ fn download_kokoro(paths: &Paths, ctx: &ActionCtx) -> Outcome {
             log(paths, "Kokoro download finished");
             ctx.notifier.notify(
                 TITLE,
-                "The Kokoro voice is ready. Choose it under Engine in the menu.",
+                "The Kokoro voices are ready. Pick one under Voice in the menu.",
             );
             Outcome::DownloadFinished
         }

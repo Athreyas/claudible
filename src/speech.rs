@@ -47,6 +47,11 @@ fn read_record(paths: &Paths) -> Option<PidRecord> {
     serde_json::from_str(&text).ok()
 }
 
+/// Whether a reply is being read aloud right now.
+pub fn is_speaking(paths: &Paths) -> bool {
+    read_record(paths).is_some_and(|r| process_start_time(r.pid) == Some(r.started))
+}
+
 /// Stop the reading in progress, if any. Only signals a process whose pid and
 /// start time both match the recorded speaker.
 pub fn stop(paths: &Paths) -> Result<()> {
