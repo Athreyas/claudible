@@ -39,8 +39,9 @@ if [ "$1" = real ]; then
   rm -f ~/.claude/settings.json; W=$RUNNER_TEMP/work; mkdir -p "$W"; W=$(cd "$W" && pwd -P); python3 .github/setup-claude.py "$HOME" stand-in "$W"
   export ANTHROPIC_BASE_URL=http://127.0.0.1:8765 ANTHROPIC_API_KEY=stand-in CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 TERM=xterm-256color
   python3 .github/stub.py 8765 & sleep 1; G=$PWD/.github
-  hush() { w 15 gone pgrep -x say; }
-  by() { local n=$1; shift; if w 10 pgrep -x say; then ok "$n"; echo "      by $(ps -o command= -p "$(ps -o ppid= -p "$(pgrep -x say | head -1)")")"; else no "$n"; full "silent-$((++SN))"; tail -5 ~/.local/state/*/*.log; fi; hush; }
+  say_() { pgrep -f '^(/usr/bin/)?say .*-f -$'; }
+  hush() { w 15 gone say_; }
+  by() { local n=$1; shift; if w 10 say_; then ok "$n"; echo "      by $(ps -o command= -p "$(ps -o ppid= -p "$(say_ | head -1)")")"; else no "$n"; full "silent-$((++SN))"; tail -5 ~/.local/state/*/*.log; fi; hush; }
   ask() { (cd "$W" && claude -p "Say hello" </dev/null) >"$T/said" 2>&1; }
   live() { (cd "$W" && python3 "$G/live.py" "$T/go" "$T/live.out") & w 20 test -f "$T/go.ready"; }
   A=/Applications/Sezit.app; X=$A/Contents/MacOS/sezit
@@ -48,14 +49,22 @@ if [ "$1" = real ]; then
   ask; cat "$T/said"; by "the old Claudible reads a reply"
   live; touch "$T/go"; by "and in an open session"
   if [ "$2" = cargo ]; then cp target/release/sezit ~/.cargo/bin/sezit; ~/.cargo/bin/sezit setup </dev/null 2>&1 | tail -12; ask; by "0.1.0's way: reads a reply after setup"; touch "$T/go"; by "0.1.0's way: also in the open session"; fi
-  packaging/app.sh --install 2>&1 | tail -2; sleep 5; full opened; ask; by "app open, nothing pressed: a reply"
-  has "Use This Copy" && press "Use This Copy" 0 2; has "Move Over" && press "Move Over" 0 3; has "Connect" && press Connect 0 2; full connected; grep '"command"' ~/.claude/settings.json; t "says connected" sees "Connected"
+  packaging/app.sh --install 2>&1 | tail -2; sleep 5; ask; by "app open, nothing pressed: a reply"
+  has "Use This Copy" && press "Use This Copy" 0 2; has "Move Over" && press "Move Over" 0 3; has "Connect" && press Connect 0 2; grep '"command"' ~/.claude/settings.json; t "says connected" sees "Connected"
   ask; by "app connected: a reply in a new session"; touch "$T/go"; by "app connected: a reply in the open session"
-  "$X" config set archive_enabled true; "$X" config get archive_dir; ask; by "with transcripts saved"; full transcripts; ls -R ~/Documents | tail -4; "$X" config set archive_enabled false
+  "$X" config set archive_enabled true; "$X" config get archive_dir; ask; by "with transcripts saved"; ls -R ~/Documents | tail -4; "$X" config set archive_enabled false
   "$X" config set engine kokoro; ask; by "natural voice chosen but not there"; "$X" config set engine say
-  for m in everything summary; do "$X" config set read_mode $m; ask; by "reading: $m"; done; "$X" config set read_mode final
-  "$X" doctor; "$X" mute; ask; w 4 pgrep -x say && no "muted is silent" || ok "muted is silent"; full muted; "$X" unmute; "$X" doctor | grep -i mute
-  touch "$T/go.quit"; sleep 2; cat ~/.local/state/sezit/sezit.log; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
+  for m in everything summary; do "$X" config set read_mode $m; ask; by "reading: $m"; done; "$X" config set read_mode final-answer
+  "$X" doctor; "$X" mute; ask; w 4 say_ && no "muted is silent" || ok "muted is silent"; full muted; press Unmute 0 2; t "Unmute works" gone test -e ~/.config/sezit/muted; t "says it came while muted" sees "came while muted"
+  ask; by "and reads again"; t "says it was read" sees "Last reply read aloud"; full read
+  python3 -c 'import json,os,sys; p=os.path.expanduser("~/.claude/settings.json"); d=json.load(open(p)); d["disableAllHooks"]=True; json.dump(d,open(p,"w"))'; ask; w 4 say_ && no "hooks off is silent" || ok "hooks off is silent"; t "says hooks are off" sees "disableAllHooks"; full off; "$X" doctor | grep "✗" -A1
+  python3 -c 'import json,os,sys; p=os.path.expanduser("~/.claude/settings.json"); d=json.load(open(p)); del d["disableAllHooks"]; json.dump(d,open(p,"w"))'
+  M="/Library/Application Support/ClaudeCode"; sudo mkdir -p "$M"; echo '{"allowManagedHooksOnly":true}' | sudo tee "$M/managed-settings.json"; ask; w 4 say_ && no "an organization's rule is silent" || ok "an organization's rule is silent"; sleep 1; t "says who" sees "Your organization"; full organization; "$X" doctor | grep "✗" -A1; sudo rm "$M/managed-settings.json"
+  ask; by "and reads again after that"
+  touch "$T/go.quit"; press "Uninstall…" 0 1.5; press Uninstall 0 4; echo "export CLAUDE_CONFIG_DIR=$HOME/claude-of-my-own" >> ~/.zshrc; mkdir -p ~/claude-of-my-own; cp ~/.claude.json ~/claude-of-my-own/
+  sudo launchctl asuser $(id -u) sudo -u "$USER" env -i HOME="$HOME" open "$A"; w 10 sees "Welcome to"; full own-folder; press Connect 0 2; t "connects the folder my shell names" grep -q "$X speak" ~/claude-of-my-own/settings.json
+  export CLAUDE_CONFIG_DIR=$HOME/claude-of-my-own; ask; by "a folder of my own: a reply"; "$X" doctor
+  cat ~/.local/state/sezit/sezit.log; ls ~/Library/Logs/DiagnosticReports 2>/dev/null; exit 0
 fi
 if [ "$1" = ship ]; then
   full() { screencapture -x "$T/$1.png"; sips -Z 1100 -s format jpeg "$T/$1.png" --out "$T/$1.jpg" >/dev/null; echo "PIC $1 $(base64 -i "$T/$1.jpg" | tr -d '\n')"; }
