@@ -2,11 +2,13 @@
 use super::actions::{Action, DownloadStatus, Health, JobStatus, UpdateCheck};
 use super::voices::{kokoro_label, kokoro_split, VoiceCache, SYSTEM_DEFAULT};
 use crate::config::{Config, EngineKind, ReadMode, Speed};
+use crate::heard::{self, Heard};
+use crate::hooks::{self, Blocked};
 use crate::paths::Paths;
 use crate::shortcuts::Shortcuts;
 use crate::upgrade::Renewal;
 use crate::{login_item, models, mute};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Whose hooks Claude Code runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -16,6 +18,8 @@ pub enum Connection {
     OldName,
     /// Another copy's, such as one from cargo beside the Mac app.
     Elsewhere,
+    /// A copy that is no longer there.
+    Gone,
     Here,
 }
 
@@ -28,15 +32,25 @@ impl Connection {
             return Connection::None;
         }
         let here = crate::bundle::this_program();
-        if crate::hooks::our_programs(&paths.claude_settings)
-            .iter()
-            .all(|p| p == here)
-        {
+        let theirs = crate::hooks::our_programs(&paths.claude_settings);
+        if theirs.iter().all(|p| p == here) {
             Connection::Here
+        } else if theirs.iter().any(|p| p.is_absolute() && !p.exists()) {
+            Connection::Gone
         } else {
             Connection::Elsewhere
         }
     }
+}
+
+fn blocked(paths: &Paths) -> Option<Blocked> {
+    // A profile takes a program to read, so only once.
+    static PROFILE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    hooks::blocked(&paths.claude_settings, Path::new(hooks::MANAGED_DIR)).or_else(|| {
+        PROFILE
+            .get_or_init(hooks::blocked_by_profile)
+            .then_some(Blocked::Organization)
+    })
 }
 
 /// Everything the menu depends on. Compared to avoid needless updates.
@@ -74,6 +88,10 @@ pub struct MenuState {
     pub check_updates: bool,
     pub update_check: UpdateCheck,
     pub connection: Connection,
+    /// What keeps Claude Code from running the hooks, if anything.
+    pub blocked: Option<Blocked>,
+    /// What became of the last reply.
+    pub heard: Option<Heard>,
     pub renewal: Renewal,
     pub health: Health,
 }
@@ -106,6 +124,8 @@ impl Default for MenuState {
             check_updates: true,
             update_check: UpdateCheck::Never,
             connection: Connection::Here,
+            blocked: None,
+            heard: None,
             renewal: Renewal::Itself,
             health: Health::Unknown,
         }
@@ -153,6 +173,8 @@ impl MenuState {
             check_updates: cfg.check_updates,
             update_check: super::actions::update_check(),
             connection: Connection::load(paths),
+            blocked: blocked(paths),
+            heard: heard::last(paths),
             renewal: crate::upgrade::this_install().renewal(),
             health: super::actions::health(),
         }

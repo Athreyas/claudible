@@ -382,3 +382,27 @@ fn restore_refuses_a_damaged_backup() {
     assert!(uninstall(&p, true).is_err());
     assert_eq!(fs::read(&p).unwrap(), before);
 }
+
+#[test]
+fn settings_that_keep_claude_code_from_running_hooks_are_found() {
+    use sezit::hooks::{blocked, Blocked};
+    let d = tempfile::tempdir().unwrap();
+    let (claude, org) = (d.path().join(".claude"), d.path().join("org"));
+    std::fs::create_dir_all(&claude).unwrap();
+    std::fs::create_dir_all(org.join("managed-settings.d")).unwrap();
+    let settings = claude.join("settings.json");
+    assert_eq!(blocked(&settings, &org), None);
+    std::fs::write(&settings, r#"{"disableAllHooks": false}"#).unwrap();
+    assert_eq!(blocked(&settings, &org), None);
+    std::fs::write(&settings, r#"{"disableAllHooks": true}"#).unwrap();
+    assert_eq!(blocked(&settings, &org), Some(Blocked::Off));
+    for f in [
+        org.join("managed-settings.json"),
+        org.join("managed-settings.d/50-hooks.json"),
+        claude.join("remote-settings.json"),
+    ] {
+        std::fs::write(&f, r#"{"allowManagedHooksOnly": true}"#).unwrap();
+        assert_eq!(blocked(&settings, &org), Some(Blocked::Organization));
+        std::fs::remove_file(&f).unwrap();
+    }
+}

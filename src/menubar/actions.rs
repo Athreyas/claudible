@@ -415,6 +415,7 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
         Action::Connect => {
             let moved = crate::migrate::run(paths, &ctx.bin, &login_item::RealLaunchCtl);
             hooks::install(&paths.claude_settings, &ctx.bin)?;
+            crate::heard::forget(paths);
             if login_item::is_enabled(&paths.launch_agents) {
                 // It may still start the copy that was connected before.
                 login_item::add(&paths.launch_agents, &ctx.bin)?;
@@ -434,6 +435,10 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
                 None => Health::Good,
                 Some(first) => Health::Bad(
                     match &first.fix {
+                        // This is read beside a button that does the same.
+                        Some(fix) if fix.contains("Run `sezit setup`") => {
+                            format!("{}. Use the button above.", first.name)
+                        }
                         Some(fix) => format!("{}: {fix}", first.name),
                         None => first.name.clone(),
                     },

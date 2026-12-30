@@ -7,6 +7,7 @@ pub mod doctor;
 pub mod engine;
 pub mod error;
 pub mod fsutil;
+pub mod heard;
 pub mod hooks;
 pub mod log;
 pub mod login_item;
