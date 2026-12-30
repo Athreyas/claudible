@@ -290,6 +290,7 @@ Verified:
 - `cargo install` from crates.io built and ran for each Claudible release candidate, in a clean install directory.
 - Moving from a real Claudible 0.1.0-rc.4 install, with its login item, settings and Kokoro voice, and going back to it.
 - A plain `cargo install` of this version builds on a clean Apple Silicon Mac, and a script went through the whole journey there: setup (twice), the login item through launchd, every menu and submenu with real clicks, the keyboard shortcuts, mute, stop, repeat, restarting after an upgrade, the Kokoro download (also failing, damaged and offline), and uninstall.
+- The same install from the packed crate, then the real Claude Code (with a stand-in for its API), in new sessions and in one left open: replies were read aloud with espeak-ng missing, present, and broken in two ways, and `setup`, `doctor` and `kokoro install` each put it right with Homebrew.
 
 Not verified yet:
 
