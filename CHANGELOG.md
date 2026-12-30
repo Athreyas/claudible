@@ -13,6 +13,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Change a keyboard shortcut by pressing the new keys. Keys that are already taken or that would get in the way of typing are refused, with the reason.
 - Sezit as a Mac app. Open it like any other app, and it shows Settings until Claude Code is connected. When it's opened over a Claudible install, one button moves everything over. It carries espeak-ng, so the natural voices need no Homebrew. `packaging/app.sh` builds it, and its disk image, from this repository. There is no signed download yet.
 - Connect Claude Code, check for problems, check for updates and uninstall, all without a terminal.
+- General says whether the last reply was read aloud, and if not, why: muted, hooks switched off, blocked by your organization, or nothing from Claude Code yet.
+- The app follows `CLAUDE_CONFIG_DIR` from your shell, so it connects the settings folder that Claude Code uses.
 
 ## [0.1.0] - Unreleased
 
