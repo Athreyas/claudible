@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [panes, voice, app]
+        part: [app, ship]
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -26,7 +26,7 @@ jobs:
             target
           key: window-${{ matrix.part }}-${{ github.sha }}
           restore-keys: window-
-      - run: cargo build --locked && ${{ matrix.part == 'app' && 'cargo build --release --locked &&' || '' }} bash .github/window.sh ${{ matrix.part }}
+      - run: cargo build --locked && ${{ matrix.part != 'panes' && 'cargo build --release --locked &&' || '' }} bash .github/window.sh ${{ matrix.part }}
   check:
     runs-on: macos-15
     timeout-minutes: 30
