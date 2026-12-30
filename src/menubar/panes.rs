@@ -29,7 +29,7 @@ pub fn natural_voices(s: &MenuState) -> Option<Offer> {
     if s.model_installed {
         return s.espeak_missing.then(|| match &s.espeak_job {
             _ if s.no_brew => offer(
-                "They need a small helper called espeak-ng. Homebrew installs it, and Homebrew isn't on this Mac. Until then, the system voice is used.",
+                "Natural voices need a small helper called espeak-ng. Homebrew installs it, and Homebrew isn't on this Mac. Until then, the system voice is used.",
                 Some(("Get Homebrew", Action::GetHomebrew)),
             ),
             JobStatus::Running => offer("Installing espeak-ng\u{2026}", None),
@@ -38,11 +38,11 @@ pub fn natural_voices(s: &MenuState) -> Option<Offer> {
                 Some(("Try Again", Action::InstallEspeak)),
             ),
             JobStatus::Idle if s.espeak_broken => offer(
-                "Their helper, espeak-ng, is on this Mac but doesn't work. Until it does, the system voice is used.",
+                "The helper for natural voices, espeak-ng, is on this Mac but doesn't work. Until it does, the system voice is used.",
                 Some(("Repair", Action::InstallEspeak)),
             ),
             JobStatus::Idle => offer(
-                "They need a small helper called espeak-ng. Until then, the system voice is used.",
+                "Natural voices need a small helper called espeak-ng. Until then, the system voice is used.",
                 Some(("Install", Action::InstallEspeak)),
             ),
         });
@@ -197,7 +197,7 @@ pub fn connection(s: &MenuState, when: impl Fn(u64) -> String) -> (&'static str,
                     "Connected",
                     connect(
                         match &h.outcome {
-                            Outcome::Read if stand_in(s) => {
+                            Outcome::StoodIn => {
                                 format!("Last reply read aloud: {at}, in the Mac's own voice.")
                             }
                             Outcome::Read => format!("Last reply read aloud: {at}."),
@@ -366,12 +366,11 @@ mod tests {
             outcome: Outcome::Read,
         });
         assert_eq!(say(&s).1, "Last reply read aloud: at 7.");
-        s.engine = EngineKind::Kokoro;
-        s.model_installed = true;
-        s.espeak_missing = true;
+        s.heard = Some(Heard {
+            at: 8,
+            outcome: Outcome::StoodIn,
+        });
         assert!(say(&s).1.contains("own voice"));
-        s.espeak_missing = false;
-        assert_eq!(say(&s).1, "Last reply read aloud: at 7.");
         s.muted = true;
         assert_eq!(say(&s).2, Some(Action::ToggleMute));
         s.blocked = Some(Blocked::Organization);
