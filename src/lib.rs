@@ -27,3 +27,6 @@ pub mod uninstall;
 pub mod upgrade;
 
 pub use error::{Result, SezitError};
+
+/// How to say the name, wherever the app introduces itself.
+pub const SAID: &str = "Say it \u{201C}SEZ-it\u{201D}, just like \u{201C}says it\u{201D}.";
