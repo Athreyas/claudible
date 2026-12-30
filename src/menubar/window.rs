@@ -654,7 +654,12 @@ struct Voices {
 fn voice_pane(ui: &Rc<Ui>, rows: &Rc<RefCell<Vec<VoiceRow>>>) -> Retained<NSStackView> {
     let pane = ui.pane();
 
-    // The natural voices' download, or the helper they need.
+    // The helper of the natural voices, always, and then their download.
+    let (state, fix) = (ui.note(""), ui.button("Install"));
+    pane.addArrangedSubview(
+        &ui.rows(&[&*ui.row(&ui.titled(&ui.label("espeak-ng"), &state), Some(&fix))]),
+    );
+    ui.follow(&state, &fix, |s| Some(panes::helper(s, when)));
     let note = ui.note("");
     let words = ui.titled(&ui.label("Natural voices"), &note);
     let get = ui.button("Download");
@@ -686,8 +691,12 @@ fn voice_pane(ui: &Rc<Ui>, rows: &Rc<RefCell<Vec<VoiceRow>>>) -> Retained<NSStac
     let playing: Rc<RefCell<Option<(String, Instant)>>> = Rc::default();
     let this = Rc::downgrade(ui);
     ui.show(move |s| {
-        let (mut natural, rest) = kokoro_split(&s.kokoro_voices);
-        natural.extend(rest);
+        // Voices that can't speak aren't offered.
+        let mut natural = Vec::new();
+        if !s.espeak_missing {
+            let (front, rest) = kokoro_split(&s.kokoro_voices);
+            natural = [front, rest].concat();
+        }
         let want = Voices {
             natural,
             system: s.say_voices.clone(),
@@ -954,7 +963,13 @@ fn general_pane(ui: &Rc<Ui>) -> Retained<NSStackView> {
         Some(&get),
     )]);
     pane.addArrangedSubview(&missing);
-    ui.follow(&why, &get, panes::natural_voices);
+    ui.follow(&why, &get, |s| {
+        if s.espeak_missing {
+            Some(panes::helper(s, when))
+        } else {
+            panes::natural_voices(s)
+        }
+    });
     ui.show(move |s| missing.setHidden(!panes::stand_in(s)));
 
     let remove = ui.button("Uninstall\u{2026}");
@@ -1418,6 +1433,8 @@ impl SettingsWindow {
     pub fn open(&self, s: &MenuState) {
         self.update(s);
         if !self.window.isVisible() {
+            // Something may have been installed in a terminal since.
+            std::thread::spawn(crate::engine::kokoro::phonemize::ask_again);
             self.window.layoutIfNeeded();
             show_chosen(&self.rows.borrow());
         }

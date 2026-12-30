@@ -56,7 +56,7 @@ impl Repair {
         match self {
             Repair::Hooks | Repair::OldName => connect(paths, bin, &login_item::RealLaunchCtl),
             Repair::Settings => Config::repair(paths).map(|_| ()),
-            Repair::Espeak => installer.install_espeak(None),
+            Repair::Espeak => crate::helper::install(paths, installer, None),
             Repair::Voices => installer.install(paths, &mut |_, _| {}),
         }
     }
@@ -68,8 +68,12 @@ impl Repair {
 pub fn connect(paths: &Paths, bin: &Path, ctl: &dyn login_item::LaunchCtl) -> Result<()> {
     let moved = crate::migrate::run(paths, bin, ctl);
     let _ = Config::repair(paths);
+    let ours = hooks::our_programs(&paths.claude_settings);
     hooks::install(&paths.claude_settings, bin)?;
-    heard::forget(paths);
+    // Only a new connection has everything still to show.
+    if ours.is_empty() || ours.iter().any(|p| p != bin) {
+        heard::forget(paths);
+    }
     if login_item::is_enabled(&paths.launch_agents) {
         login_item::add(&paths.launch_agents, bin)?;
     }

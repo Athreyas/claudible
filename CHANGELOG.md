@@ -14,6 +14,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Sezit as a Mac app. Open it like any other app, and it shows Settings until Claude Code is connected. When it's opened over a Claudible install, one button moves everything over. It carries espeak-ng, so the natural voices need no Homebrew. `packaging/app.sh` builds it, and its disk image, from this repository. There is no signed download yet.
 - Connect Claude Code, check for problems, check for updates and uninstall, all without a terminal.
 - General says whether the last reply was read aloud, and if not, why: muted, hooks switched off, blocked by your organization, or nothing from Claude Code yet.
+- Voice always shows espeak-ng: whether it's installed, by whom, whether it works and how the last install from here went, with a button to install or repair it. The natural voices are listed once it works.
+- General offers to connect only when Claude Code isn't connected to this copy. While it is, there's no button to press.
 - When a natural voice can't be used, General says so, with a button to install or repair what is missing. The health check has a Fix button too.
 - The app and the copy from cargo can take over from each other: hooks and the login item follow the one connected last. `docs/guide.md` says which to pick.
 - The app follows `CLAUDE_CONFIG_DIR` from your shell, so it connects the settings folder that Claude Code uses.
@@ -33,6 +35,7 @@ First full release: `cargo install sezit`, with no version to type.
 - One Voice list instead of separate Voice and Engine submenus. Choosing a voice switches to its engine, and Play Sample is in the same place.
 - Kokoro is switched on when its download finishes, not before, so a failed download leaves your voice alone.
 - A new, much shorter README, which says who Sezit is for now that Claude Code has voice calls of its own on some plans. The details moved to `docs/guide.md`, and the prompts for Claude Code to `docs/claude-prompts.md`.
+- The natural voices appear in the menu only once espeak-ng, which they need, is there and works. Until then the menu offers to install it, whichever voice you use. A natural voice you had chosen is kept for when it's back.
 - Setup and the About window tell you how to say the name: SEZ-it, just like "says it".
 - `sezit` on its own prints the help, and says to run `sezit setup` if you haven't yet. It used to print nothing.
 

@@ -383,7 +383,7 @@ pub fn apply(action: Action, paths: &Paths, ctx: &ActionCtx) -> Result<Outcome> 
                 TITLE,
                 "Installing espeak-ng with Homebrew. This takes a minute.",
             );
-            match ctx.installer.install_espeak(Some(&paths.log_file)) {
+            match crate::helper::install(paths, ctx.installer, Some(&paths.log_file)) {
                 Ok(()) => {
                     put(&ESPEAK_JOB, JobStatus::Idle);
                     put(&HEALTH, Health::Unknown);
