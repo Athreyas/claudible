@@ -1,0 +1,74 @@
+//! Where the outside programs claudible runs come from. Never whatever `PATH`
+//! happens to name first: hooks run in the folder and environment of the
+//! project Claude Code is working on.
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+/// Where Homebrew lives on Apple Silicon and Intel Macs.
+const BREW_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+
+/// A program that is part of macOS, by its full path. Tests put stand-ins in
+/// the folder named by `CLAUDIBLE_TEST_TOOLS`.
+pub fn system(path: &str) -> PathBuf {
+    let path = Path::new(path);
+    std::env::var_os("CLAUDIBLE_TEST_TOOLS")
+        .and_then(|dir| Some(Path::new(&dir).join(path.file_name()?)))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
+/// A program from Homebrew: its own folders first, then `PATH`.
+pub fn homebrew(name: &str) -> Option<PathBuf> {
+    find_in(
+        name,
+        &BREW_DIRS.map(Path::new),
+        std::env::var_os("PATH").as_deref(),
+    )
+}
+
+/// Relative `PATH` entries are skipped: they mean "the current project".
+pub fn find_in(name: &str, first: &[&Path], path_var: Option<&OsStr>) -> Option<PathBuf> {
+    let from_path = path_var
+        .map(|p| std::env::split_paths(p).collect::<Vec<_>>())
+        .unwrap_or_default();
+    first
+        .iter()
+        .copied()
+        .chain(from_path.iter().map(PathBuf::as_path))
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_folders_win_and_relative_ones_are_skipped() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a"), d.path().join("b"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        std::fs::write(b.join("brew"), "").unwrap();
+        assert_eq!(
+            find_in("brew", &[&a], Some(b.as_os_str())),
+            Some(b.join("brew"))
+        );
+        std::fs::write(a.join("brew"), "").unwrap();
+        assert_eq!(
+            find_in("brew", &[&a], Some(b.as_os_str())),
+            Some(a.join("brew"))
+        );
+        assert_eq!(find_in("brew", &[], None), None);
+        // Cargo.toml is in the current folder of this test.
+        for path in [".", "", ":"] {
+            assert_eq!(find_in("Cargo.toml", &[], Some(OsStr::new(path))), None);
+        }
+    }
+
+    #[test]
+    fn system_programs_have_full_paths() {
+        assert_eq!(system("/usr/bin/say"), Path::new("/usr/bin/say"));
+    }
+}

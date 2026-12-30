@@ -20,7 +20,7 @@ fn domain() -> String {
 
 impl LaunchCtl for RealLaunchCtl {
     fn bootstrap(&self, plist: &Path) -> Result<()> {
-        let out = Command::new("launchctl")
+        let out = Command::new("/bin/launchctl")
             .arg("bootstrap")
             .arg(domain())
             .arg(plist)
@@ -44,7 +44,7 @@ impl LaunchCtl for RealLaunchCtl {
 
     fn bootout(&self, label: &str) -> Result<()> {
         // A non-zero exit here almost always means "not loaded", which is fine.
-        let _ = Command::new("launchctl")
+        let _ = Command::new("/bin/launchctl")
             .arg("bootout")
             .arg(format!("{}/{label}", domain()))
             .output();

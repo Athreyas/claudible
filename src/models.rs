@@ -565,16 +565,6 @@ pub fn import_from(paths: &Paths, dir: &Path, files: &[PinnedFile]) -> Result<Mo
         if len != f.bytes {
             return Err(bad(format!("it is {len} bytes, expected {}", f.bytes)));
         }
-        let mut hasher = Sha256::new();
-        hash_prefix(&src, &mut hasher)?;
-        let got: String = hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        if got != f.sha256 {
-            return Err(bad("its SHA-256 does not match the pinned file".to_string()));
-        }
         let dest = models.join(f.name);
         let tmp = models.join(format!("{}.import", f.name));
         let io = |e: std::io::Error| {
@@ -585,6 +575,14 @@ pub fn import_from(paths: &Paths, dir: &Path, files: &[PinnedFile]) -> Result<Mo
             )
         };
         std::fs::copy(&src, &tmp).map_err(io)?;
+        // Check the copy, which is what gets used: `src` may change meanwhile.
+        let mut hasher = Sha256::new();
+        let hashed = hash_prefix(&tmp, &mut hasher);
+        if hashed.is_err() || hex(&hasher.finalize()) != f.sha256 {
+            let _ = std::fs::remove_file(&tmp);
+            hashed?;
+            return Err(bad("its SHA-256 does not match the pinned file".to_string()));
+        }
         std::fs::rename(&tmp, &dest).map_err(io)?;
     }
     let name = |i: usize| files.get(i).map_or(PINNED[i].name, |f| f.name);

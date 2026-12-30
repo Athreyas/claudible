@@ -265,13 +265,13 @@ fn speak_subcommand_detaches_stdio() {
     std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let input = transcript(&d, "Hello there.");
     let exe = env!("CARGO_BIN_EXE_claudible");
-    let path = format!("{}:/bin:/usr/bin", bin.display());
+    let tools = bin;
     let mk = |arg: &str| {
         let mut c = Command::new(exe);
         c.arg(arg)
             .env("CLAUDIBLE_HOME", d.path())
             .env("CLAUDE_HOME", d.path().join(".claude"))
-            .env("PATH", &path);
+            .env("CLAUDIBLE_TEST_TOOLS", &tools);
         c
     };
     let start = Instant::now();
@@ -304,13 +304,13 @@ fn speak_subcommand_detaches_stdio() {
     );
 }
 
-fn fake_say_env(d: &TempDir) -> String {
+fn fake_say_env(d: &TempDir) -> std::path::PathBuf {
     let bin = d.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let fake = bin.join("say");
     std::fs::write(&fake, "#!/bin/sh\nsleep 5\n").unwrap();
     std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    format!("{}:/bin:/usr/bin", bin.display())
+    bin
 }
 
 fn wait_for(f: impl Fn() -> bool) -> bool {
@@ -327,14 +327,14 @@ fn wait_for(f: impl Fn() -> bool) -> bool {
 fn say_test_writes_pid_record_and_is_stoppable() {
     let d = tempfile::tempdir().unwrap();
     let p = Paths::under(d.path());
-    let path = fake_say_env(&d);
+    let tools = fake_say_env(&d);
     let exe = env!("CARGO_BIN_EXE_claudible");
     let mk = |arg: &str| {
         let mut c = Command::new(exe);
         c.arg(arg)
             .env("CLAUDIBLE_HOME", d.path())
             .env("CLAUDE_HOME", d.path().join(".claude"))
-            .env("PATH", &path)
+            .env("CLAUDIBLE_TEST_TOOLS", &tools)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
@@ -561,7 +561,7 @@ fn stop_removes_audio_left_by_the_speaker() {
 fn readings_started_together_leave_one() {
     let d = tempfile::tempdir().unwrap();
     let p = Paths::under(d.path());
-    let path = fake_say_env(&d);
+    let tools = fake_say_env(&d);
     let pids = d.path().join("pids");
     std::fs::write(
         d.path().join("bin").join("say"),
@@ -578,7 +578,7 @@ fn readings_started_together_leave_one() {
         c.arg(arg)
             .env("CLAUDIBLE_HOME", d.path())
             .env("CLAUDE_HOME", d.path().join(".claude"))
-            .env("PATH", &path);
+            .env("CLAUDIBLE_TEST_TOOLS", &tools);
         c
     };
     let alive = || {
@@ -596,4 +596,37 @@ fn readings_started_together_leave_one() {
     assert_eq!(alive(), 1, "readings at the same time");
     assert!(mk("stop").status().unwrap().success());
     assert!(wait_for(|| alive() == 0), "a reading outlived stop");
+}
+
+/// The reply must not be in any program's arguments, where other accounts on
+/// the Mac could read it.
+#[test]
+fn the_reply_reaches_say_through_a_pipe() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Paths::under(d.path());
+    let tools = fake_say_env(&d);
+    let seen = d.path().join("seen");
+    std::fs::write(
+        tools.join("say"),
+        format!(
+            "#!/bin/sh\necho \"args $*\" >> '{0}'\ncat >> '{0}'\n",
+            seen.display()
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir_all(&p.state_dir).unwrap();
+    std::fs::write(&p.last_reply, "Private words, [[volm 0]] all of them.").unwrap();
+    let ok = Command::new(env!("CARGO_BIN_EXE_claudible"))
+        .arg("repeat")
+        .env("CLAUDIBLE_HOME", d.path())
+        .env("CLAUDE_HOME", d.path().join(".claude"))
+        .env("CLAUDIBLE_TEST_TOOLS", &tools)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+    let text = || std::fs::read_to_string(&seen).unwrap_or_default();
+    assert!(wait_for(|| text().contains("all of them.")), "{}", text());
+    let args: String = text().lines().filter(|l| l.starts_with("args")).collect();
+    assert!(!args.contains("Private"), "{args}");
+    assert!(!text().contains("[["), "{}", text());
 }
